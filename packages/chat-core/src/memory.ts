@@ -1,9 +1,12 @@
 /**
  * A bot's memory: `MEMORY.md` in its folder, what it keeps across its threads (each thread is its own agent session
  * and starts without the others' conversation). The bot adds to it with `remember` (one dated line each), changes or
- * drops entries with `update_memory` / `forget`, and the user edits it in the bot editor. A new session's first prompt
- * carries it (`memoryPreface`), capped to `MEMORY_LOAD_MAX` characters with the newest lines kept, so it works the same
- * for every agent (Claude Code, Codex, …) and editing it never restarts a running session.
+ * drops entries with `update_memory` / `forget`, finds entries with `recall`, and the user edits it in the bot editor.
+ * A new session's first prompt carries it (`memoryPreface`): whole while it fits `MEMORY_LOAD_MAX` characters, else its
+ * top, the entries under a "## Pinned" heading, the ones a search found closest to the thread's first message
+ * (`pickMemory`) and the newest, so it works the same for every agent (Claude Code, Codex, …) and editing it never
+ * restarts a running session. The file is the only truth: the search index beside it (desktop `memoryIndex.ts`) is
+ * rebuilt from it.
  *
  * Pure text in, text out: the Mac does the file I/O (BotsService), the apps show the numbers.
  */
@@ -17,6 +20,10 @@ export const MEMORY_FILE = 'MEMORY.md';
 export const MEMORY_ENTRY_MAX = 500;
 /** Of `MEMORY_LOAD_MAX`, at most this much goes to the lines at the top (the title, notes the user pinned there). */
 const HEAD_MAX = 2_000;
+/** The heading whose entries every new thread gets, however long the memory is (`## Pinned`). */
+export const PINNED_HEADING = 'Pinned';
+/** When the memory is cut by relevance, this many of its newest entries still come along (what's going on now). */
+const NEWEST_KEPT = 8;
 
 const INTRO = 'Durable facts and preferences learned while working with the user.';
 
@@ -36,6 +43,45 @@ export function memoryIsEmpty(memory: string): boolean {
 /** Lines that hold a fact (`- …`, `* …`, `1. …`), not headings or blank lines. */
 const isEntry = (line: string): boolean => /^\s*(?:[-*+]|\d+[.)])\s+\S/.test(line);
 const isHeading = (line: string): boolean => /^\s*#/.test(line);
+const headingText = (line: string): string => line.replace(/^\s*#+\s*/, '').trim();
+
+/** One fact of the memory: its line number in the file, the line, its words (no bullet, no date) and whether it's pinned. */
+export interface MemoryFact { index: number; line: string; text: string; day: string | null; pinned: boolean }
+
+/** The memory's facts in file order; `pinned` for those under a "Pinned" heading (any level, up to the next heading). */
+export function memoryFacts(memory: string): MemoryFact[] {
+  let pinned = false;
+  const out: MemoryFact[] = [];
+  memory.split('\n').forEach((line, index) => {
+    if (isHeading(line)) { pinned = headingText(line).toLowerCase() === PINNED_HEADING.toLowerCase(); return; }
+    if (!isEntry(line)) return;
+    const clean = cleanEntry(line);
+    const day = /^\[(\d{4}-\d{2}-\d{2})\]/.exec(clean)?.[1] ?? null;
+    out.push({ index, line, text: clean.replace(/^\[\d{4}-\d{2}-\d{2}\]\s*/, ''), day, pinned });
+  });
+  return out;
+}
+
+const STOP_WORDS = new Set('a an and are as at be but by can do does for from had has have how i in into is it its me my no not of on or our so than that the their them then there they this to too was we were what when where which who why will with you your'.split(' '));
+/** The words a keyword search compares: lower case, letters and digits, no short or common words. */
+export function searchWords(s: string): Set<string> {
+  return new Set((s.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}][\p{L}\p{N}@#'.-]*/gu) ?? []).map((w) => w.replace(/[.'-]+$/, '')).filter((w) => w.length > 1 && !STOP_WORDS.has(w)));
+}
+
+/**
+ * The facts sharing the most words with `query`, best first (newer first on a tie): `recall` while the search model
+ * isn't there yet. Facts sharing no word are left out.
+ */
+export function keywordRecall(memory: string, query: string, limit = 8): MemoryFact[] {
+  const q = searchWords(query);
+  if (!q.size) return [];
+  return memoryFacts(memory)
+    .map((f) => { const w = searchWords(f.text); let n = 0; for (const x of q) if (w.has(x)) n++; return { f, n }; })
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || b.f.index - a.f.index)
+    .slice(0, limit)
+    .map((x) => x.f);
+}
 
 /** One line, collapsed whitespace, no leading bullet. */
 export function cleanEntry(text: string): string {
@@ -139,16 +185,71 @@ export function capMemory(memory: string, max = MEMORY_LOAD_MAX): { text: string
 }
 
 /**
- * What a fresh agent session's first prompt opens with: the bot's memory (capped, see `capMemory`), so a new thread
- * knows what earlier ones learned. Null when the memory holds nothing yet.
+ * The memory cut to `max` characters by relevance: its top (as `capMemory` keeps it), then the entries under the Pinned
+ * heading, the ones `relevant` names (line numbers, best first), the newest `NEWEST_KEPT`, and more of `relevant` while
+ * there's room, each kept only if it fits. They stay in the file's order, under their headings, with one marker for
+ * what was left out. A memory that fits comes back whole, as `capMemory` gives it. `omitted` counts entries left out.
  */
-export function memoryPreface(memory: string, o: { botName: string; max?: number }): string | null {
+export function pickMemory(memory: string, relevant: number[], max = MEMORY_LOAD_MAX): { text: string; omitted: number } {
+  if (memory.trim().length <= max) return capMemory(memory, max);
+  const lines = memory.split('\n');
+  const facts = memoryFacts(memory);
+  const headMax = Math.min(HEAD_MAX, Math.floor(max / 6));
+  const head: number[] = [];
+  let used = 0;
+  // the title and what's under it, up to the first entry or the first heading after the title
+  for (let i = 0; i < lines.length && !isEntry(lines[i]!) && !(i > 0 && isHeading(lines[i]!)); i++) {
+    const cost = lines[i]!.length + 1;
+    if (used + cost > headMax) break;
+    head.push(i);
+    used += cost;
+  }
+  const headSet = new Set(head);
+  const byIndex = new Map(facts.map((f) => [f.index, f]));
+  const marker = (n: number) => `[… ${n} other entr${n === 1 ? 'y' : 'ies'} left out here: recall finds them, read_memory shows all of it …]`;
+  let room = max - used - marker(facts.length).length - 2;
+  const chosen = new Set<number>();
+  const take = (i: number): void => {
+    if (chosen.has(i) || headSet.has(i) || !byIndex.has(i)) return;
+    const cost = lines[i]!.length + 1;
+    if (cost > room) return;
+    chosen.add(i);
+    room -= cost;
+  };
+  for (const f of facts) if (f.pinned && room > max / 2) take(f.index);
+  const firstRelevant = relevant.slice(0, 12);
+  for (const i of firstRelevant) take(i);
+  for (const f of facts.slice(-NEWEST_KEPT).reverse()) take(f.index);
+  for (const i of relevant.slice(firstRelevant.length)) take(i);
+  // the headings the chosen entries sit under (a heading's own cost is small; it comes out of what's left)
+  const out: string[] = head.map((i) => lines[i]!);
+  const omitted = facts.length - [...chosen].length - facts.filter((f) => headSet.has(f.index)).length;
+  if (omitted > 0) out.push(marker(omitted));
+  let heading: number | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    if (headSet.has(i)) continue;
+    if (isHeading(lines[i]!)) { heading = i; continue; }
+    if (!chosen.has(i)) continue;
+    if (heading !== null) { out.push('', lines[heading]!); heading = null; }
+    out.push(lines[i]!);
+  }
+  return { text: out.join('\n').replace(/\n{3,}/g, '\n\n').trim(), omitted: Math.max(0, omitted) };
+}
+
+/**
+ * What a fresh agent session's first prompt opens with: the bot's memory, so a new thread knows what earlier ones
+ * learned. Whole while it fits; longer, cut by relevance to the thread's first message when a search gave `relevant`
+ * (`pickMemory`), else to its top and newest lines (`capMemory`). Null when the memory holds nothing yet.
+ */
+export function memoryPreface(memory: string, o: { botName: string; max?: number; relevant?: number[] }): string | null {
   if (memoryIsEmpty(memory)) return null;
-  const { text, omitted } = capMemory(memory, o.max);
-  const cut = omitted ? ` It is long, so ${omitted} older line${omitted === 1 ? ' is' : 's are'} left out here (read_memory shows all of it).` : '';
+  const { text, omitted } = o.relevant ? pickMemory(memory, o.relevant, o.max) : capMemory(memory, o.max);
+  const cut = !omitted ? ''
+    : o.relevant ? ` It is long, so only its pinned entries, the ones closest to this thread's first message and the newest are here: ${omitted} other entr${omitted === 1 ? 'y is' : 'ies are'} left out (recall searches them, read_memory shows all of it).`
+    : ` It is long, so ${omitted} older line${omitted === 1 ? ' is' : 's are'} left out here (recall searches them, read_memory shows all of it).`;
   return [
     '<memory>',
-    `This is ${o.botName}'s memory (MEMORY.md in your folder): what you learned about the user and their work in earlier threads. This thread starts fresh, without those conversations, so rely on it. Keep it current with remember, update_memory and forget.${cut}`,
+    `This is ${o.botName}'s memory (MEMORY.md in your folder): what you learned about the user and their work in earlier threads. This thread starts fresh, without those conversations, so rely on it, and look things up with recall when the user mentions something it doesn't show. Keep it current with remember, update_memory and forget.${cut}`,
     '',
     text,
     '</memory>',
@@ -156,17 +257,137 @@ export function memoryPreface(memory: string, o: { botName: string; max?: number
 }
 
 /**
- * Facts in a reply to AppuBot's "anything to remember?" turn (see the desktop's `renderMemorySavePrompt`): its
- * bulleted lines, cleaned, at most `max`; none when it said NONE or listed nothing.
+ * One change a capture turn asks for (the desktop's `renderMemorySavePrompt`): a new fact (`pin`: one every thread
+ * must see, under the Pinned heading; `about`: one about the user themselves, for About you), or the related fact
+ * numbered `n` in the prompt replaced or dropped.
  */
-export function parseMemoryFacts(reply: string, max = 8): string[] {
-  if (/^\s*none\.?\s*$/i.test(reply)) return [];
-  return reply
-    .split('\n')
-    .filter(isEntry)
-    .map(cleanEntry)
-    .filter((t) => t && t.length <= MEMORY_ENTRY_MAX && !/^none\.?$/i.test(t))
-    .slice(0, max);
+export type MemoryChange = { kind: 'add'; text: string } | { kind: 'pin'; text: string } | { kind: 'about'; text: string } | { kind: 'replace'; n: number; text: string } | { kind: 'drop'; n: number };
+
+/**
+ * The changes in a reply to AppuBot's capture turn: `ADD …`, `PIN …`, `ABOUT …`, `REPLACE n …`, `DROP n` lines (a bullet in
+ * front is fine; a plain bulleted line counts as ADD, as replies once were), cleaned, at most `max`, one per
+ * numbered fact. None when it said NONE or asked for nothing.
+ */
+export function parseMemoryChanges(reply: string, max = 8): MemoryChange[] {
+  const out: MemoryChange[] = [];
+  const numbered = new Set<number>();
+  const fits = (t: string) => !!t && t.length <= MEMORY_ENTRY_MAX && !/^none\.?$/i.test(t);
+  for (const raw of reply.split('\n')) {
+    const line = raw.trim().replace(/^(?:[-*+]|\d+[.)])\s+/, '').replace(/\*\*/g, '').trim();
+    let m: RegExpExecArray | null;
+    let change: MemoryChange | null = null;
+    if ((m = /^(ADD|PIN|ABOUT)\b\s*[:\-–—]?\s*(.+)$/i.exec(line))) change = { kind: m[1]!.toLowerCase() as 'add' | 'pin' | 'about', text: cleanEntry(m[2]!) };
+    else if ((m = /^REPLACE\s*#?(\d+)\b\s*[:\-–—]?\s*(.+)$/i.exec(line))) change = { kind: 'replace', n: Number(m[1]), text: cleanEntry(m[2]!) };
+    else if ((m = /^DROP\s*#?(\d+)\b/i.exec(line))) change = { kind: 'drop', n: Number(m[1]) };
+    else if (isEntry(raw)) change = { kind: 'add', text: cleanEntry(raw) };
+    if (!change || ('text' in change && !fits(change.text))) continue;
+    if ('n' in change) { if (numbered.has(change.n)) continue; numbered.add(change.n); }
+    out.push(change);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/**
+ * The facts a capture turn is shown, in file order: all of them while there are at most `max`, else the ones
+ * `relevant` names (line numbers, best first) and the newest to make up `max`.
+ */
+export function relatedFacts(memory: string, relevant: readonly number[], max = 12): MemoryFact[] {
+  const facts = memoryFacts(memory);
+  if (facts.length <= max) return facts;
+  const byIndex = new Map(facts.map((f) => [f.index, f]));
+  const chosen = new Set<number>();
+  for (const i of relevant) { if (chosen.size >= max - 3) break; if (byIndex.has(i)) chosen.add(i); }
+  for (let j = facts.length - 1; j >= 0 && chosen.size < max; j--) chosen.add(facts[j]!.index);
+  for (const i of relevant) { if (chosen.size >= max) break; if (byIndex.has(i)) chosen.add(i); }
+  return facts.filter((f) => chosen.has(f.index));
+}
+
+/** What a capture changed, line by line, so it can be undone: a line added, a line replaced, a line dropped. */
+export type MemoryOp = { kind: 'add'; line: string } | { kind: 'replace'; old: string; line: string } | { kind: 'drop'; old: string };
+
+/** Adds an entry under the Pinned heading, making that section above the other entries if there is none yet. */
+function pinEntry(lines: string[], entry: string): void {
+  const h = lines.findIndex((l) => isHeading(l) && headingText(l).toLowerCase() === PINNED_HEADING.toLowerCase());
+  if (h >= 0) {
+    let at = h + 1;
+    for (let i = h + 1; i < lines.length && !isHeading(lines[i]!); i++) if (isEntry(lines[i]!)) at = i + 1;
+    if (at === h + 1 && lines[at]?.trim() === '') at++;
+    lines.splice(at, 0, entry);
+    return;
+  }
+  let at = 1;
+  while (at < lines.length && !isEntry(lines[at]!) && !isHeading(lines[at]!)) at++;
+  // entries straight under the title would land in the new section: they get a heading of their own
+  const block = ['## Pinned', '', entry, '', ...(isEntry(lines[at] ?? '') ? ['## Facts', ''] : [])];
+  if (at > 0 && lines[at - 1]!.trim() !== '') block.unshift('');
+  lines.splice(at, 0, ...block);
+}
+
+/**
+ * Makes a capture turn's changes to the memory: new facts at the end (pinned ones under the Pinned heading), and the
+ * `related` facts it numbered replaced or dropped where they still stand (a line changed since is left alone).
+ * Repeats of what the memory says already are skipped, and so are `about` changes (About you is its own file:
+ * `appendMemory` adds them there). `ops` lists what changed, for `undoMemoryOps`.
+ */
+export function applyMemoryChanges(memory: string, changes: readonly MemoryChange[], related: readonly MemoryFact[], day: string): { memory: string; ops: MemoryOp[] } {
+  const lines = memory.split('\n');
+  const ops: MemoryOp[] = [];
+  const has = (text: string) => { const k = entryKey(text); return lines.some((l) => isEntry(l) && entryKey(l) === k); };
+  for (const c of changes) {
+    if (c.kind === 'about') continue;
+    if (c.kind === 'add' || c.kind === 'pin') {
+      if (has(c.text)) continue;
+      const entry = memoryEntry(c.text, day);
+      if (c.kind === 'pin') pinEntry(lines, entry);
+      else {
+        if (lines.length && lines[lines.length - 1] === '') lines.splice(lines.length - 1, 0, entry);
+        else lines.push(entry, '');
+      }
+      ops.push({ kind: 'add', line: entry });
+      continue;
+    }
+    const fact = related[c.n - 1];
+    const i = fact ? lines.indexOf(fact.line) : -1;
+    if (i < 0) continue;
+    if (c.kind === 'drop') { lines.splice(i, 1); ops.push({ kind: 'drop', old: fact!.line }); continue; }
+    if (entryKey(c.text) === entryKey(fact!.line)) continue;
+    const line = `${/^\s*/.exec(fact!.line)![0]}${memoryEntry(c.text, day)}`;
+    lines[i] = line;
+    ops.push({ kind: 'replace', old: fact!.line, line });
+  }
+  return { memory: lines.join('\n'), ops };
+}
+
+/**
+ * Takes back what a capture changed (`ops` from `applyMemoryChanges`) in the memory as it is now: the file it was
+ * before when nothing else changed it since (`after` is what the capture left), else line by line, leaving the
+ * user's own edits in place.
+ */
+export function undoMemoryOps(current: string, before: string, after: string, ops: readonly MemoryOp[]): string {
+  if (current === after) return before;
+  const lines = current.split('\n');
+  const putBack = (line: string) => {
+    const k = entryKey(line);
+    if (lines.some((l) => isEntry(l) && entryKey(l) === k)) return;
+    if (lines.length && lines[lines.length - 1] === '') lines.splice(lines.length - 1, 0, line);
+    else lines.push(line);
+  };
+  for (const op of [...ops].reverse()) {
+    if (op.kind === 'drop') { putBack(op.old); continue; }
+    const i = lines.indexOf(op.line);
+    if (op.kind === 'add') { if (i >= 0) lines.splice(i, 1); continue; }
+    if (i >= 0) lines[i] = op.old; else putBack(op.old);
+  }
+  return lines.join('\n');
+}
+
+/** The thread's line about a capture: "Saved 2 facts to memory", or what changed when it did more than add. */
+export function memoryOpsText(ops: readonly MemoryOp[]): string {
+  const n = (k: MemoryOp['kind']) => ops.filter((o) => o.kind === k).length;
+  const [added, changed, removed] = [n('add'), n('replace'), n('drop')];
+  if (!changed && !removed) return `Saved ${added} ${added === 1 ? 'fact' : 'facts'} to memory`;
+  return `Updated memory: ${[added && `${added} saved`, changed && `${changed} changed`, removed && `${removed} removed`].filter(Boolean).join(', ')}`;
 }
 
 /** What the bot editors and memory panels say about a bot's memory: its facts, its size, whether it all loads. */
@@ -175,7 +396,7 @@ export interface MemoryStats {
   /** bullet lines (`- …`, `* …`, `1. …`): one fact each */
   entries: number;
   size: string;
-  /** longer than a new thread's first prompt carries: only the newest part loads */
+  /** longer than a new thread's first prompt carries: only the part closest to the thread's first message loads */
   overCap: boolean;
 }
 
@@ -191,8 +412,80 @@ export function memoryStats(memory: string): MemoryStats {
 /** "12 KB", for the cap note */
 export const MEMORY_CAP_LABEL = `${Math.round(MEMORY_LOAD_MAX / 1000)} KB`;
 
-/** "3 entries · 1.2 KB", with the cap note once only the newest part loads */
+/** "3 entries · 1.2 KB", with the cap note once the memory is longer than a new chat loads */
 export function memoryStatsLine(st: MemoryStats): string {
   if (st.empty) return '';
-  return `${st.entries} entr${st.entries === 1 ? 'y' : 'ies'} · ${st.size}${st.overCap ? ` · only the newest ${MEMORY_CAP_LABEL} load` : ''}`;
+  return `${st.entries} entr${st.entries === 1 ? 'y' : 'ies'} · ${st.size}${st.overCap ? ` · a new chat loads the ${MEMORY_CAP_LABEL} closest to it` : ''}`;
+}
+
+/** About you: one file for every bot (beside their folders), what they know about the user themselves. */
+export const ABOUT_FILE = 'ABOUT-YOU.md';
+/** How much of it a new thread's first prompt carries (characters); it is meant to stay short. */
+export const ABOUT_MAX = 3_000;
+const ABOUT_INTRO = 'What every bot knows about you. Bots add what they learn; edit it any time.';
+
+/** A fresh About you file. */
+export function aboutTemplate(): string {
+  return `# About you\n\n${ABOUT_INTRO}\n\n`;
+}
+
+/** Nothing in it but headings, blank lines and the template's intro line. */
+export function aboutIsEmpty(about: string): boolean {
+  return about.split('\n').every((l) => { const t = l.trim(); return !t || t.startsWith('#') || t === ABOUT_INTRO; });
+}
+
+/** What a fresh agent session's first prompt opens with, before the bot's memory: About you, cut to `ABOUT_MAX`. */
+export function aboutPreface(about: string): string | null {
+  if (aboutIsEmpty(about)) return null;
+  return ['<about-you>', 'About the user, for every one of their bots (ABOUT-YOU.md, which they edit in Settings).', '', capMemory(about, ABOUT_MAX).text, '</about-you>'].join('\n');
+}
+
+/** A way to tidy the memory a clean-up turn proposed, which the user applies or dismisses: several lines that say the same thing (or an older and a newer version of it) become one, or a line that is no longer true goes. */
+export interface MemorySuggestion { id: string; kind: 'merge' | 'drop'; lines: string[]; text?: string }
+
+/** The label of the `i`th group in a clean-up prompt: A, B, … Z, then AA, AB, … */
+export function groupLabel(i: number): string {
+  return i < 26 ? String.fromCharCode(65 + i) : groupLabel(Math.floor(i / 26) - 1) + String.fromCharCode(65 + (i % 26));
+}
+
+/**
+ * What a reply to AppuBot's clean-up turn proposes for the `groups` it was shown (A1, A2, … B1, …): `MERGE A: <fact>`
+ * (all of group A becomes that one line), `DROP A2` (that line goes), `KEEP A` (nothing). One proposal per group at
+ * most for MERGE, which wins over DROPs in the same group.
+ */
+export function parseCleanup(reply: string, groups: readonly (readonly MemoryFact[])[]): Omit<MemorySuggestion, 'id'>[] {
+  const labels = new Map(groups.map((g, i) => [groupLabel(i), g]));
+  const merged = new Map<string, Omit<MemorySuggestion, 'id'>>();
+  const dropped = new Map<string, Omit<MemorySuggestion, 'id'>[]>();
+  for (const raw of reply.split('\n')) {
+    const line = raw.trim().replace(/^(?:[-*+]|\d+[.)])\s+/, '').replace(/\*\*/g, '').trim();
+    let m: RegExpExecArray | null;
+    if ((m = /^MERGE\s+([A-Z]+)\b\s*[:\-–—]?\s*(.+)$/i.exec(line))) {
+      const label = m[1]!.toUpperCase();
+      const g = labels.get(label);
+      const text = cleanEntry(m[2]!);
+      if (g && text && text.length <= MEMORY_ENTRY_MAX && !merged.has(label)) merged.set(label, { kind: 'merge', lines: g.map((f) => f.line), text });
+    } else if ((m = /^DROP\s+([A-Z]+)(\d+)\b/i.exec(line))) {
+      const label = m[1]!.toUpperCase();
+      const f = labels.get(label)?.[Number(m[2]) - 1];
+      const list = dropped.get(label) ?? [];
+      // never a whole group: that's a merge, or nothing
+      if (f && !list.some((d) => d.lines[0] === f.line) && list.length < (labels.get(label)!.length - 1)) dropped.set(label, [...list, { kind: 'drop', lines: [f.line] }]);
+    }
+  }
+  return [...labels.keys()].flatMap((label) => (merged.has(label) ? [merged.get(label)!] : dropped.get(label) ?? []));
+}
+
+/** The memory with a suggestion applied, or null when its lines aren't all there any more (edited since). */
+export function applySuggestion(memory: string, s: Pick<MemorySuggestion, 'kind' | 'lines' | 'text'>, day: string): string | null {
+  const lines = memory.split('\n');
+  const at = s.lines.map((l) => lines.indexOf(l));
+  if (!s.lines.length || at.some((i) => i < 0)) return null;
+  const gone = new Set(at);
+  if (s.kind === 'merge') {
+    if (!s.text) return null;
+    gone.delete(at[0]!);
+    lines[at[0]!] = `${/^\s*/.exec(s.lines[0]!)![0]}${memoryEntry(s.text, day)}`;
+  }
+  return lines.filter((_, i) => !gone.has(i)).join('\n');
 }

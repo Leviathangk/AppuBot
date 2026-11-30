@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   MEMORY_LOAD_MAX, appendMemory, capMemory, entryKey, forgetInMemory, memoryIsEmpty, memoryPreface, memoryTemplate,
-  parseMemoryFacts, replaceInMemory,
+  keywordRecall, memoryFacts, parseMemoryChanges, pickMemory, replaceInMemory, searchWords,
+  applyMemoryChanges, memoryOpsText, relatedFacts, undoMemoryOps, aboutIsEmpty, aboutPreface, aboutTemplate, ABOUT_MAX, applySuggestion, groupLabel, parseCleanup,
 } from './memory';
 
 const DAY = '2026-10-15';
@@ -85,14 +86,146 @@ describe('memory', () => {
     expect(p).toContain('- [2026-10-01] Likes tea');
     expect(p).not.toContain('left out');
     const long = memoryPreface(`# M\n${Array.from({ length: 50 }, (_, i) => `- fact ${i}`).join('\n')}`, { botName: 'Appu', max: 200 })!;
-    expect(long).toContain('older lines are left out here (read_memory shows all of it)');
+    expect(long).toContain('older lines are left out here (recall searches them, read_memory shows all of it)');
+    expect(long).toContain('look things up with recall');
   });
 
-  it('reads the facts out of a reply to "anything to remember?"', () => {
-    expect(parseMemoryFacts('NONE')).toEqual([]);
-    expect(parseMemoryFacts(' none. ')).toEqual([]);
-    expect(parseMemoryFacts('Here you go:\n- Works from Bengaluru\n* Prefers INR\n\n1. Ships on Fridays\nnot a fact')).toEqual(['Works from Bengaluru', 'Prefers INR', 'Ships on Fridays']);
-    expect(parseMemoryFacts(Array.from({ length: 12 }, (_, i) => `- f${i}`).join('\n'))).toHaveLength(8);
-    expect(parseMemoryFacts(`- ${'z'.repeat(600)}\n- ok`)).toEqual(['ok']);
+  it('reads the facts, with the ones under a Pinned heading marked', () => {
+    const m = '# Memory - Appu\n\nIntro.\n\n## Pinned\n\n- Name is Sarthak\n\n## Facts\n\n- [2026-10-01] Likes tea\n  * nested\n';
+    expect(memoryFacts(m)).toEqual([
+      { index: 6, line: '- Name is Sarthak', text: 'Name is Sarthak', day: null, pinned: true },
+      { index: 10, line: '- [2026-10-01] Likes tea', text: 'Likes tea', day: '2026-10-01', pinned: false },
+      { index: 11, line: '  * nested', text: 'nested', day: null, pinned: false },
+    ]);
+    expect(memoryFacts('### pinned\n- a\n# Other\n- b').map((x) => x.pinned)).toEqual([true, false]);
+  });
+
+  it('finds facts by shared words while there is no search model', () => {
+    const m = '# M\n- [2026-01-01] Accountant is Suresh Iyer\n- [2026-02-01] GST is filed quarterly by Suresh\n- [2026-03-01] Likes tea\n';
+    expect(keywordRecall(m, 'who files our GST? Suresh?').map((x) => x.text)).toEqual(['GST is filed quarterly by Suresh', 'Accountant is Suresh Iyer']);
+    expect(keywordRecall(m, 'the and of')).toEqual([]);
+    expect(keywordRecall(m, 'coffee')).toEqual([]);
+    expect(searchWords('Rohan\'s e-mail: rohan@kira.in, #ops!')).toEqual(new Set(["rohan's", 'e-mail', 'rohan@kira.in', 'ops']));
+  });
+
+  it('cuts a long memory by relevance: top, pinned, the relevant, the newest, in file order', () => {
+    const facts = Array.from({ length: 300 }, (_, i) => `- [2026-01-01] fact number ${i} ${'x'.repeat(40)}`);
+    const m = `# Memory - Appu\n\nIntro line.\n\n## Pinned\n\n- The user is Sarthak\n\n## Facts\n\n${facts.join('\n')}\n`;
+    const lineOf = (n: number) => m.split('\n').findIndex((l) => l.includes(`fact number ${n} `));
+    const { text, omitted } = pickMemory(m, [lineOf(17), lineOf(3)], 3000);
+    expect(text.length).toBeLessThanOrEqual(3000);
+    expect(text.startsWith('# Memory - Appu\n\nIntro line.')).toBe(true);
+    expect(text).toContain('## Pinned\n- The user is Sarthak');
+    expect(text).toContain('## Facts');
+    // in the file's order, not the search's
+    expect(text.indexOf('fact number 3 ')).toBeLessThan(text.indexOf('fact number 17 '));
+    expect(text).toContain('fact number 299 ');
+    expect(text).toContain('fact number 292 ');
+    expect(text).not.toContain('fact number 100 ');
+    expect(text).toContain(`[… ${omitted} other entries left out here: recall finds them, read_memory shows all of it …]`);
+    expect(omitted).toBeGreaterThan(250);
+    // a memory that fits comes back whole, whatever the search said
+    expect(pickMemory('# M\n- a\n- b\n', [2])).toEqual({ text: '# M\n- a\n- b', omitted: 0 });
+    const p = memoryPreface(m, { botName: 'Appu', max: 3000, relevant: [lineOf(17)] })!;
+    expect(p).toContain("only its pinned entries, the ones closest to this thread's first message and the newest are here");
+    expect(p).toContain('fact number 17 ');
+  });
+
+  it('reads the changes out of a reply to the capture turn', () => {
+    expect(parseMemoryChanges('NONE')).toEqual([]);
+    expect(parseMemoryChanges(' none. ')).toEqual([]);
+    expect(parseMemoryChanges([
+      'Here you go:', 'ADD Works from Bengaluru', '- PIN: Allergic to peanuts', 'REPLACE 3 Eats eggs now; still no meat',
+      '**DROP #5**', 'drop 5', 'replace 2: Prefers INR', 'not a change', '* Ships on Fridays', 'ABOUT Has a daughter, Meera (7)',
+    ].join('\n'))).toEqual([
+      { kind: 'add', text: 'Works from Bengaluru' },
+      { kind: 'pin', text: 'Allergic to peanuts' },
+      { kind: 'replace', n: 3, text: 'Eats eggs now; still no meat' },
+      { kind: 'drop', n: 5 },
+      { kind: 'replace', n: 2, text: 'Prefers INR' },
+      { kind: 'add', text: 'Ships on Fridays' },
+      { kind: 'about', text: 'Has a daughter, Meera (7)' },
+    ]);
+    expect(parseMemoryChanges(Array.from({ length: 12 }, (_, i) => `ADD f${i}`).join('\n'))).toHaveLength(8);
+    expect(parseMemoryChanges(`ADD ${'z'.repeat(600)}\nADD ok`)).toEqual([{ kind: 'add', text: 'ok' }]);
+  });
+
+  it('shows a capture the facts closest to the conversation and the newest, in file order', () => {
+    const m = ['# Memory - Appu', '', ...Array.from({ length: 20 }, (_, i) => `- fact ${i}`), ''].join('\n');
+    expect(relatedFacts(m, [])).toHaveLength(12);
+    const picked = relatedFacts(m, [2 + 4, 2 + 1]).map((f) => f.text);
+    expect(picked.slice(0, 2)).toEqual(['fact 1', 'fact 4']);
+    expect(picked.at(-1)).toBe('fact 19');
+    expect(relatedFacts('# M\n\n- a\n- b\n', [3]).map((f) => f.text)).toEqual(['a', 'b']);
+  });
+
+  it('applies a capture: adds, pins, replaces and drops, then undoes it', () => {
+    const before = [memoryTemplate('Appu').trimEnd(), '- [2026-01-02] Is vegetarian; no eggs.', '- [2026-01-03] Lives in Pune.', '- [2026-01-04] Uses Zoho Books.', ''].join('\n');
+    const related = memoryFacts(before);
+    const { memory: after, ops } = applyMemoryChanges(before, [
+      { kind: 'replace', n: 1, text: 'Eats eggs now; still no meat' },
+      { kind: 'drop', n: 3 },
+      { kind: 'add', text: 'Moved to Bengaluru in November' },
+      { kind: 'add', text: 'lives in pune' },
+      { kind: 'pin', text: 'Allergic to peanuts' },
+      { kind: 'drop', n: 9 },
+    ], related, DAY);
+    expect(after).toBe([
+      '# Memory - Appu', '', 'Durable facts and preferences learned while working with the user.', '',
+      '## Pinned', '', `- [${DAY}] Allergic to peanuts`, '', '## Facts', '',
+      `- [${DAY}] Eats eggs now; still no meat`, '- [2026-01-03] Lives in Pune.', `- [${DAY}] Moved to Bengaluru in November`, '',
+    ].join('\n'));
+    expect(memoryFacts(after).filter((f) => f.pinned).map((f) => f.text)).toEqual(['Allergic to peanuts']);
+    expect(memoryOpsText(ops)).toBe('Updated memory: 2 saved, 1 changed, 1 removed');
+    expect(memoryOpsText(ops.filter((o) => o.kind === 'add').slice(0, 1))).toBe('Saved 1 fact to memory');
+    // a second pin goes under the same heading
+    const again = applyMemoryChanges(after, [{ kind: 'pin', text: 'Never call before 10am' }], [], DAY).memory;
+    expect(memoryFacts(again).filter((f) => f.pinned).map((f) => f.text)).toEqual(['Allergic to peanuts', 'Never call before 10am']);
+    // nothing touched since: back to the file it was
+    expect(undoMemoryOps(after, before, after, ops)).toBe(before);
+    // edited since: the capture's lines are taken back, the user's own edit stays
+    const edited = after.replace('- [2026-01-03] Lives in Pune.', '- [2026-01-03] Lives in Pune (Baner).');
+    const undone = undoMemoryOps(edited, before, after, ops);
+    expect(memoryFacts(undone).map((f) => f.text).sort()).toEqual(['Is vegetarian; no eggs.', 'Lives in Pune (Baner).', 'Uses Zoho Books.']);
+  });
+
+  it('leaves About you changes to About you', () => {
+    const m = '# M\n\n- [2026-01-02] Lives in Pune.\n';
+    expect(applyMemoryChanges(m, [{ kind: 'about', text: 'Has a daughter' }], [], DAY)).toEqual({ memory: m, ops: [] });
+  });
+
+  it('carries About you first in a new thread, short, and nothing while it is only the template', () => {
+    expect(aboutIsEmpty(aboutTemplate())).toBe(true);
+    expect(aboutPreface(aboutTemplate())).toBeNull();
+    const about = `${aboutTemplate()}- [2026-11-01] Name is Rohan; lives in Pune\n`;
+    expect(aboutPreface(about)).toMatch(/^<about-you>\n[^\n]+\n\n# About you\n[\s\S]*- \[2026-11-01\] Name is Rohan; lives in Pune\n<\/about-you>$/);
+    const long = aboutTemplate() + Array.from({ length: 200 }, (_, i) => `- fact ${i} about the user and what they like`).join('\n');
+    expect(aboutPreface(long)!.length).toBeLessThan(ABOUT_MAX + 300);
+    expect(aboutPreface(long)).toContain('fact 199 ');
+  });
+
+  it('reads a clean-up reply into suggestions and applies them while their lines are still there', () => {
+    const m = ['# M', '', '- [2026-04-01] Monthly burn is about 38 lakh rupees.', '- [2026-09-01] Monthly burn is now about 52 lakh rupees.', '- [2026-03-01] Team calls happen on Google Meet.', '- [2026-10-01] Team calls moved from Google Meet to Zoom.', '- [2026-01-01] Runway is 14 months.', '- [2026-02-01] Runway is 14 months as of April.', ''].join('\n');
+    const f = memoryFacts(m);
+    const groups = [[f[0]!, f[1]!], [f[2]!, f[3]!], [f[4]!, f[5]!]];
+    expect(groupLabel(0)).toBe('A');
+    expect(groupLabel(27)).toBe('AB');
+    const found = parseCleanup('Here:\nMERGE A: Monthly burn is about 52 lakh rupees\n- DROP B1\nDROP B2\nKEEP C\nDROP Z1\nMERGE A: again', groups);
+    expect(found).toEqual([
+      { kind: 'merge', lines: [f[0]!.line, f[1]!.line], text: 'Monthly burn is about 52 lakh rupees' },
+      { kind: 'drop', lines: [f[2]!.line] },
+    ]);
+    const merged = applySuggestion(m, found[0]!, DAY)!;
+    expect(memoryFacts(merged).map((x) => x.text)).toEqual(['Monthly burn is about 52 lakh rupees', 'Team calls happen on Google Meet.', 'Team calls moved from Google Meet to Zoom.', 'Runway is 14 months.', 'Runway is 14 months as of April.']);
+    expect(memoryFacts(applySuggestion(merged, found[1]!, DAY)!).map((x) => x.text)).not.toContain('Team calls happen on Google Meet.');
+    // edited since: not applied
+    expect(applySuggestion(m.replace('38 lakh', '40 lakh'), found[0]!, DAY)).toBeNull();
+  });
+
+  it('leaves a line alone when it changed since the capture saw it', () => {
+    const m = '# M\n\n- [2026-01-02] Lives in Pune.\n';
+    const related = memoryFacts(m);
+    const now = m.replace('Pune.', 'Pune (Baner).');
+    expect(applyMemoryChanges(now, [{ kind: 'drop', n: 1 }, { kind: 'replace', n: 1, text: 'x' }], related, DAY)).toEqual({ memory: now, ops: [] });
   });
 });

@@ -2,7 +2,7 @@
  * Dev-only: implementations of every gateway method for the mock gateway.
  * Each handler mutates the in-memory db (replacing arrays) and emits the matching events.
  */
-import { appendMemory, cleanFormValues, forgetInMemory, formAnswerText, formProblems, handoffNext, historyPage, memoryTemplate, replaceInMemory, vaultAnswerText, withoutSecrets } from '@appubot/chat-core';
+import { appendMemory, cleanFormValues, forgetInMemory, formAnswerText, formProblems, handoffNext, historyPage, keywordRecall, aboutTemplate, memoryTemplate, replaceInMemory, vaultAnswerText, withoutSecrets } from '@appubot/chat-core';
 import {
   BotSchema, ProviderSchema, RoutineSchema, SettingsSchema, buildPairUrl, currentChat, messagePreview, newId, slugify,
   type Bot, type Channel, type ComputerStatus, type Device, type FileAttachment, type Group, type GroupMessage, type Message, type MethodName, type MethodParams,
@@ -172,7 +172,11 @@ export function createHandlers(g: MockGateway): Handlers {
       g.emit('bot.deleted', { id: p.id });
       return OK;
     },
-    'bots.memory.get': (p) => ({ memory: g.memory[p.id] ?? '', path: `${bot(p.id).workspace}/MEMORY.md` }),
+    'bots.memory.get': (p) => ({ memory: g.memory[p.id] ?? '', path: `${bot(p.id).workspace}/MEMORY.md`, ...(p.id === IDS.appu && g.suggestions?.length ? { suggestions: g.suggestions } : {}) }),
+    'bots.memory.undo': () => OK,
+    'bots.memory.suggestion': (p) => { g.suggestions = (g.suggestions ?? []).filter((s) => s.id !== p.suggestionId); return { ok: true as const, applied: p.apply }; },
+    'user.about.get': () => ({ about: g.about ?? `${aboutTemplate()}- [2026-11-02] Name is Sarthak; lives in Bengaluru with his wife Ananya\n- [2026-11-12] Prefers short replies, in English\n`, path: '/Users/sarthak/AppuBot/ABOUT-YOU.md' }),
+    'user.about.set': (p) => { g.about = p.about; return OK; },
     'bots.memory.set': (p) => { const b = bot(p.id); g.memory[p.id] = p.memory.trim() ? p.memory : memoryTemplate(b.name); return OK; },
     'bots.history': (p) => {
       bot(p.id);
@@ -799,6 +803,7 @@ export function createHandlers(g: MockGateway): Handlers {
       g.memory[IDS.appu] = res.memory;
       return { ok: true, path: memPath(), removed: res.removed[0] ?? '', ...(res.added ? { added: res.added } : {}), chars: res.memory.length };
     },
+    'agent.memory.recall': (p) => ({ how: 'words' as const, results: keywordRecall(appuMemory(), p.query, p.limit).map((f) => ({ text: f.text, day: f.day, pinned: f.pinned })) }),
     'agent.memory.forget': (p) => {
       const res = forgetInMemory(appuMemory(), p.text);
       g.memory[IDS.appu] = res.memory;

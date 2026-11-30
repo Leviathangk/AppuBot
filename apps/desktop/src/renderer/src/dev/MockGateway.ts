@@ -51,6 +51,9 @@ export class MockGateway implements GatewayLike {
   messages: Record<string, Message[]>;
   files: FileAttachment[] = seedFiles.map((f) => ({ ...f }));
   memory: Record<string, string> = { ...seedMemory };
+  about?: string;
+  /** Appu's memory clean-up suggestions (the Memory tab) */
+  suggestions?: { id: string; kind: 'merge' | 'drop'; lines: string[]; text?: string }[];
   readonly runs = new Runs();
   /** misc timers (teach, pairing, …) cleared on close */
   readonly timers = new Set<ReturnType<typeof setTimeout>>();
