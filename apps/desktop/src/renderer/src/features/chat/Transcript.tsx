@@ -7,7 +7,7 @@
 // Adapted from Synara (MIT; see THIRD_PARTY_NOTICES.md).
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Message } from '@appubot/protocol';
-import { conversationSeparators, foldRoutineRuns, routineOf, waitingSends, type TranscriptItem } from '@appubot/chat-core';
+import { conversationSeparators, foldRoutineRuns, isMemoryNotice, routineOf, waitingSends, type TranscriptItem } from '@appubot/chat-core';
 import { ArrowDown } from '../../components/ui/icons';
 import { Icon, Spinner, cn } from '../../components/ui';
 import { rpc } from '../../lib/gateway';
@@ -18,6 +18,7 @@ import { useMessagesTheme } from '../../lib/appearance';
 import { AgentTurn } from './AgentTurn';
 import { UserMessage } from './UserMessage';
 import { RoutineFoldLine, RoutinePromptLine } from './RoutineLines';
+import { t, useT } from '../../lib/i18n';
 
 /** rows rendered at first (a few screens: opening a long chat draws only these); scrolling up draws more of what is
  * loaded, `GROW` at a time, then loads older pages */
@@ -55,10 +56,11 @@ export function Separator({ label }: { label: string }) {
  * centred. It stays while the chat is open and is gone the next time it opens (lib/store.ts `unread`).
  */
 export function NewDivider() {
+  useT();
   return (
-    <div role="separator" aria-label="New" className="chat-new mt-3 mb-3 flex items-center gap-3 px-1">
+    <div role="separator" aria-label={t('chat.transcript.new')} className="chat-new mt-3 mb-3 flex items-center gap-3 px-1">
       <span aria-hidden className="h-px flex-1 bg-accent/45" />
-      <span className="shrink-0 text-[11px] leading-4 font-semibold tracking-[.08em] text-accent">NEW</span>
+      <span className="shrink-0 text-[11px] leading-4 font-semibold tracking-[.08em] text-accent uppercase">{t('chat.transcript.new')}</span>
       <span aria-hidden className="h-px flex-1 bg-accent/45" />
     </div>
   );
@@ -124,6 +126,7 @@ export function Transcript({ threadId, botName, cwd, footer }: {
   /** a row of pills under the latest message (what the system still has to allow: ThreadView's `SetupPill`) */
   footer?: ReactNode;
 }) {
+  useT();
   const ids = useStore((s) => s.convo[threadId]?.ids ?? EMPTY);
   const loaded = useStore((s) => !!s.convo[threadId]?.loaded);
   // a spinner only with nothing to show: what's kept (a saved copy, a chat read before) shows while the newest page
@@ -169,7 +172,11 @@ export function Transcript({ threadId, botName, cwd, footer }: {
   if (!known.current && loaded) known.current = new Set(ids);
 
   const start = Math.max(0, ids.length - limit);
-  const visible = useMemo(() => ids.slice(start), [ids, start]);
+  // a memory line an older computer still adds (memory works quietly now) never shows
+  const visible = useMemo(() => {
+    const byId = getState().convo[threadId]?.byId ?? {};
+    return ids.slice(start).filter((id) => { const m = byId[id]; return !m || !isMemoryNotice(m); });
+  }, [threadId, ids, start]);
   const mayHaveOlder = start > 0 || hasMore;
   // a message's time never changes, so the labels only follow the rows on screen
   const separators = useMemo(() => {
@@ -400,7 +407,7 @@ export function Transcript({ threadId, botName, cwd, footer }: {
         return page.messages.length;
       } catch (e) {
         // the connection dropping isn't worth a toast: scrolling up again once it's back asks again
-        if (!connectionDropped(e)) pushToast({ title: 'Could not load earlier messages', body: e instanceof Error ? e.message : undefined, level: 'error' });
+        if (!connectionDropped(e)) pushToast({ title: t('chat.transcript.loadFailed'), body: e instanceof Error ? e.message : undefined, level: 'error' });
         return 0;
       } finally {
         fetching.current = null;
@@ -540,14 +547,14 @@ export function Transcript({ threadId, botName, cwd, footer }: {
         className={cn(
           // the arrow floats 8px above the composer's top edge (plus the wrapper's own 4px), centred on the
           // column (the scrollbar's 10px track sits to its right)
-          'pointer-events-none absolute inset-x-0 bottom-2 z-30 flex justify-center py-1 pr-2.5 transition-[opacity,translate] duration-[220ms] ease-out motion-reduce:transition-none',
+          'pointer-events-none absolute inset-x-0 bottom-2 z-30 flex justify-center py-1 pe-2.5 transition-[opacity,translate] duration-[220ms] ease-out motion-reduce:transition-none',
           showJump ? 'translate-y-0 opacity-100' : '-translate-y-1 opacity-0',
         )}
       >
         <button
           type="button"
           onClick={onJump}
-          aria-label="Scroll to bottom"
+          aria-label={t('chat.transcript.scrollDown')}
           aria-hidden={!showJump}
           tabIndex={showJump ? 0 : -1}
           className={cn(

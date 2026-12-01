@@ -20,9 +20,10 @@
  * mid-call; "the project" reads "files", since a bot's folder is no project.
  */
 import type { Part } from '@appubot/protocol';
-import { basename, truncate } from './format';
+import { basename, joinList, truncate } from './format';
+import { t as tr, tn } from './i18n';
 import { layoutTurn, type Indexed } from './turn';
-import { commandReadTargets, rawCommand, rawPath, toolPaths, toolSentence, type Sentence, type ToolCallPart } from './toolText';
+import { bridgeTool, commandReadTargets, isMemoryTool, rawCommand, rawPath, toolPaths, toolSentence, type Sentence, type ToolCallPart } from './toolText';
 
 type P<T extends Part['type']> = Extract<Part, { type: T }>;
 
@@ -51,11 +52,6 @@ export function isWeakToolTitle(value: string): boolean {
   return /^(tool|shell|bash|execute|command|skill|read|edit|search|find|grep|glob|fetch|other|write|delete|move|think|run|list|working|reading|editing|searching|writing|running|listing|fetching|thinking|deleting|moving|mcp:\s*tool|read file|edit file|write file|run command|ran command|unnamed|tool call)$/i.test(value.trim());
 }
 
-/** AppuBot's own bridge tool behind a raw title (`mcp__appubot__apps_execute`, `appubot.send_message`, OpenCode's `appubot_send_message`), if any. */
-export function bridgeTool(title: string): string | undefined {
-  return /^(?:mcp__appubot__|appubot__|appubot[./:_-])([a-z_]+)(?::\s*[a-z_]+)?$/.exec(title.trim())?.[1];
-}
-
 /**
  * A call still starting that says nothing yet: no kind, no file, no input worth a word, a weak title. It shows once it
  * has something to say.
@@ -71,7 +67,8 @@ export function isIncompleteTool(t: ToolCallPart, state: ToolState): boolean {
  * (the plan already shows what the todo call would say), and a call that says nothing yet.
  */
 export function isHiddenTool(t: ToolCallPart, opts: TrailOptions & { hasPlan?: boolean }): boolean {
-  if (t.title === 'ToolSearch') return true;
+  // the bot's memory works quietly: saving, changing and reading it never shows in the chat
+  if (t.title === 'ToolSearch' || isMemoryTool(t)) return true;
   if (opts.hasPlan && t.title === 'TodoWrite') return true;
   return isIncompleteTool(t, toolState(t, opts));
 }
@@ -188,16 +185,15 @@ export function needsApproval(steps: TrailStep[], awaiting?: ReadonlySet<string>
 
 /**
  * What a call was for. Reads and searches are one thing, looking around, so a search followed by the file it turned
- * up stays one clause (plus AppuBot's own kinds: the computer, apps, the web, asking, sending, memory).
+ * up stays one clause (plus AppuBot's own kinds: the computer, apps, the web, asking, sending).
  */
-export type WorkKind = 'research' | 'edit' | 'run' | 'computer' | 'apps' | 'web' | 'agent' | 'ask' | 'send' | 'memory' | 'other';
+export type WorkKind = 'research' | 'edit' | 'run' | 'computer' | 'apps' | 'web' | 'agent' | 'ask' | 'send' | 'other';
 /** A kind of work, or a run that was only thinking. */
 export type WorkGroupKind = WorkKind | 'think';
 
 /** Ties break towards the kind that changed the most: an edit outranks a read. */
-const WORK_KIND_ORDER: WorkKind[] = ['edit', 'run', 'computer', 'apps', 'agent', 'web', 'research', 'send', 'ask', 'memory', 'other'];
+const WORK_KIND_ORDER: WorkKind[] = ['edit', 'run', 'computer', 'apps', 'agent', 'web', 'research', 'send', 'ask', 'other'];
 
-const MEMORY_TITLES = new Set(['Remember', 'Update memory', 'Forget', 'Read memory']);
 const SEND_BRIDGE = new Set(['send_message', 'notify_user', 'send_file', 'show_page', 'send_voice', 'message_bot', 'message_bots', 'post_to_group']);
 
 /** A call that handed work to a subagent: by its name, or a Task call's brief. */
@@ -215,7 +211,6 @@ export function workCategory(t: ToolCallPart): WorkKind {
     if (bridge.startsWith('mac_files_')) return 'research';
     if (bridge === 'ask_user' || bridge === 'ask_form') return 'ask';
     if (SEND_BRIDGE.has(bridge)) return 'send';
-    if (bridge === 'remember' || bridge === 'update_memory' || bridge === 'forget' || bridge === 'read_memory' || bridge === 'recall') return 'memory';
     if (bridge.startsWith('computer_')) return 'computer';
     return 'other';
   }
@@ -234,7 +229,6 @@ export function workCategory(t: ToolCallPart): WorkKind {
   }
   if (t.title === 'Ask you') return 'ask';
   if (t.title === 'Send file to you' || t.title === 'Send file to your phone' || t.title === 'Notify you' || t.title === 'Show you a page') return 'send';
-  if (MEMORY_TITLES.has(t.title)) return 'memory';
   if (isDelegation(t)) return 'agent';
   return 'other';
 }
@@ -279,14 +273,13 @@ type Tally = {
   agents: number;
   asks: number;
   send: { files: number; messages: number; notices: number; pages: number; bots: number };
-  memory: { saves: number; other: number };
   others: number;
 };
 
 function tallySteps(steps: TrailStep[]): Tally {
   const tally: Tally = {
     order: [], reads: new Set(), searches: 0, edits: new Set(), runs: 0, computer: { steps: 0, apps: new Set() }, apps: new Set(),
-    web: { pages: 0, searches: 0 }, agents: 0, asks: 0, send: { files: 0, messages: 0, notices: 0, pages: 0, bots: 0 }, memory: { saves: 0, other: 0 }, others: 0,
+    web: { pages: 0, searches: 0 }, agents: 0, asks: 0, send: { files: 0, messages: 0, notices: 0, pages: 0, bots: 0 }, others: 0,
   };
   for (const { part: t } of steps) {
     if (t.type !== 'tool_call') continue;
@@ -323,7 +316,6 @@ function tallySteps(steps: TrailStep[]): Tally {
         else if (bridge === 'show_page' || t.title === 'Show you a page') tally.send.pages += 1;
         else tally.send.files += 1;
         break;
-      case 'memory': if (bridge === 'remember' || t.title === 'Remember') tally.memory.saves += 1; else tally.memory.other += 1; break;
       default: tally.others += 1;
     }
   }
@@ -333,50 +325,49 @@ function tallySteps(steps: TrailStep[]): Tally {
 /** marks a tally key that stands for a call with no file to name (never part of a path) */
 const UNNAMED = '\0';
 
-function fileLabel(paths: Set<string>): string {
+/** "Edited report.md", "Edited a file", "Edited 2 files": `key` is the clause's key without its ending. */
+function fileClause(key: string, paths: Set<string>): string {
   const [first] = paths;
-  if (paths.size === 1 && first?.startsWith(UNNAMED)) return 'a file';
-  if (paths.size === 1 && first) return basename(first) || first;
-  return `${paths.size} files`;
+  if (paths.size === 1 && first?.startsWith(UNNAMED)) return tr(`${key}.unnamed`);
+  if (paths.size === 1 && first) return tr(`${key}.named`, { name: basename(first) || first });
+  return tn(`${key}.many`, paths.size);
 }
 
-const count = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
-const listNames = (names: Set<string>, many: string) => {
+/** Apps by name: "Gmail", "Gmail and Notion", "3 apps". */
+const listNames = (names: Set<string>) => {
   const list = [...names];
-  if (list.length === 1) return list[0]!;
-  if (list.length === 2) return `${list[0]} and ${list[1]}`;
-  return `${list.length} ${many}`;
+  return list.length <= 2 ? joinList(list) : tn('shared.trail.appCount', list.length);
 };
 
 /** What the calls of one kind add up to: "Edited 2 files", "Ran 3 commands", "Used Numbers". */
 function workSummary(kind: WorkKind, tally: Tally, live: boolean): string {
-  const v = (doing: string, done: string) => (live ? doing : done);
+  // every clause has a settled key and a live one ending in "Live" ("Edited …" / "Editing …")
+  const k = (key: string) => (live ? `${key}Live` : key);
   switch (kind) {
-    case 'edit': return `${v('Editing', 'Edited')} ${fileLabel(tally.edits)}`;
+    case 'edit': return fileClause(k('shared.trail.edited'), tally.edits);
     case 'research':
-      if (tally.reads.size > 0 && tally.searches === 0) return `${v('Reading', 'Read')} ${fileLabel(tally.reads)}`;
-      if (tally.reads.size === 0) return v('Searching files', 'Searched files');
-      return v('Exploring files', 'Explored files');
-    case 'run': return tally.runs === 1 ? v('Running a command', 'Ran a command') : `${v('Running', 'Ran')} ${tally.runs} commands`;
-    case 'computer': return tally.computer.apps.size === 1 ? `${v('Using', 'Used')} ${[...tally.computer.apps][0]}` : v('Using the computer', 'Used the computer');
-    case 'apps': return `${v('Using', 'Used')} ${tally.apps.size ? listNames(tally.apps, 'apps') : 'your apps'}`;
+      if (tally.reads.size > 0 && tally.searches === 0) return fileClause(k('shared.trail.read'), tally.reads);
+      if (tally.reads.size === 0) return tr(k('shared.trail.searchedFiles'));
+      return tr(k('shared.trail.exploredFiles'));
+    case 'run': return tn(k('shared.trail.ranCommands'), tally.runs);
+    case 'computer': return tally.computer.apps.size === 1 ? tr(k('shared.trail.usedApp'), { app: [...tally.computer.apps][0]! }) : tr(k('shared.trail.usedComputer'));
+    case 'apps': return tally.apps.size ? tr(k('shared.trail.usedApp'), { app: listNames(tally.apps) }) : tr(k('shared.trail.usedYourApps'));
     case 'web':
-      if (tally.web.searches > 0) return v('Searching the web', 'Searched the web');
-      return `${v('Fetching', 'Fetched')} ${count(tally.web.pages, 'a page', 'pages')}`;
-    case 'agent': return `${v('Running', 'Ran')} ${count(tally.agents, 'a subagent', 'subagents')}`;
-    case 'ask': return `${v('Asking', 'Asked')} you ${count(tally.asks, 'a question', 'questions')}`;
+      if (tally.web.searches > 0) return tr(k('shared.trail.searchedWeb'));
+      return tn(k('shared.trail.fetchedPages'), tally.web.pages);
+    case 'agent': return tn(k('shared.trail.ranSubagents'), tally.agents);
+    case 'ask': return tn(k('shared.trail.askedQuestions'), tally.asks);
     case 'send': {
       const s = tally.send;
       const kinds = [s.files, s.messages, s.notices, s.pages, s.bots].filter(Boolean).length;
-      if (kinds > 1) return `${v('Sending', 'Sent')} you ${s.files + s.messages + s.notices + s.pages} things`;
-      if (s.bots) return `${v('Messaging', 'Messaged')} ${count(s.bots, 'a bot', 'bots')}`;
-      if (s.messages) return `${v('Sending', 'Sent')} you ${count(s.messages, 'a message', 'messages')}`;
-      if (s.notices) return v('Notifying you', 'Notified you');
-      if (s.pages) return `${v('Showing', 'Showed')} you ${count(s.pages, 'a page', 'pages')}`;
-      return `${v('Sending', 'Sent')} you ${count(s.files, 'a file', 'files')}`;
+      if (kinds > 1) return tn(k('shared.trail.sentThings'), s.files + s.messages + s.notices + s.pages);
+      if (s.bots) return tn(k('shared.trail.messagedBots'), s.bots);
+      if (s.messages) return tn(k('shared.trail.sentMessages'), s.messages);
+      if (s.notices) return tr(k('shared.trail.notified'));
+      if (s.pages) return tn(k('shared.trail.showedPages'), s.pages);
+      return tn(k('shared.trail.sentFiles'), s.files);
     }
-    case 'memory': return tally.memory.other === 0 ? v('Saving to memory', 'Saved to memory') : v('Using its memory', 'Used its memory');
-    case 'other': return `${v('Using', 'Used')} ${count(tally.others, 'a tool', 'tools')}`;
+    case 'other': return tn(k('shared.trail.usedTools'), tally.others);
   }
 }
 
@@ -397,7 +388,7 @@ function currentWorkKind(steps: TrailStep[]): WorkKind | undefined {
  */
 export function workSummaryLine(steps: TrailStep[], live = false): string {
   const tally = tallySteps(steps);
-  if (tally.order.length === 0) return live ? 'Thinking' : 'Thought';
+  if (tally.order.length === 0) return live ? tr('shared.trail.thinking') : tr('shared.trail.thought');
   const running = live ? currentWorkKind(steps) : undefined;
   return tally.order.map((kind) => workSummary(kind, tally, kind === running)).join(' · ');
 }
@@ -456,7 +447,7 @@ export function foldableWork(items: TrailItem[], opts: TrailOptions): WorkFold |
  * only by their raw title read as words here ("Used Gmail", "Sent you a message").
  */
 export function trailSentence(t: ToolCallPart, running: boolean): Sentence {
-  const v = (done: string, doing: string) => (running ? doing : done);
+  const k = (key: string) => (running ? `${key}Live` : key);
   const bridge = bridgeTool(t.title);
   const r = t.rawInput && typeof t.rawInput === 'object' ? (t.rawInput as Record<string, unknown>) : {};
   const str = (k: string) => (typeof r[k] === 'string' && (r[k] as string).trim() ? (r[k] as string).trim() : undefined);
@@ -464,31 +455,31 @@ export function trailSentence(t: ToolCallPart, running: boolean): Sentence {
     case undefined: return toolSentence(t, running);
     case 'apps_execute': {
       const apps = appsOfCall(t);
-      return { verb: `${v('Used', 'Using')} ${apps.length ? apps.join(', ') : 'an app'}` };
+      return { verb: apps.length ? tr(k('shared.trail.usedApp'), { app: apps.join(', ') }) : tr(k('shared.trail.usedAnApp')) };
     }
-    case 'apps_search': return { verb: v('Looked for the right app tool', 'Looking for the right app tool') };
-    case 'apps_tool_schemas': return { verb: v('Read how an app tool works', 'Reading how an app tool works') };
-    case 'apps_request': return { verb: v('Asked you to connect', 'Asking you to connect'), object: str('slug') };
-    case 'send_message': return { verb: v('Sent you a message', 'Sending you a message') };
-    case 'send_voice': return { verb: v('Sent you a voice message', 'Sending you a voice message') };
-    case 'message_bot': return { verb: v('Messaged', 'Messaging'), object: str('bot') ?? 'a bot' };
-    case 'message_bots': return { verb: v('Messaged every bot', 'Messaging every bot') };
-    case 'post_to_group': return { verb: v('Posted to', 'Posting to'), object: str('group') ?? 'a group' };
-    case 'mac_files_list': return { verb: v('Looked in your Mac’s folders', 'Looking in your Mac’s folders') };
-    case 'mac_files_find': return { verb: v('Searched your Mac for', 'Searching your Mac for'), object: str('query') ? `“${truncate(str('query')!, 60)}”` : undefined };
-    case 'mac_files_get': return { verb: v('Read from your Mac', 'Reading from your Mac'), object: str('path') ? basename(str('path')!) : undefined };
-    case 'mac_files_put': return { verb: v('Saved to your Mac', 'Saving to your Mac'), object: str('path') ? basename(str('path')!) : undefined };
-    case 'list_routines': return { verb: v('Listed its routines', 'Listing its routines') };
-    case 'create_routine': return { verb: v('Proposed a routine', 'Proposing a routine') };
-    case 'update_routine': return { verb: v('Changed a routine', 'Changing a routine') };
-    case 'delete_routine': return { verb: v('Deleted a routine', 'Deleting a routine') };
-    case 'vault_list': return { verb: v('Looked in your Vault', 'Looking in your Vault') };
-    case 'vault_fill': return { verb: v('Filled in from your Vault', 'Filling in from your Vault') };
-    case 'vault_key': return { verb: v('Used a key from your Vault', 'Using a key from your Vault') };
-    case 'vault_request': return { verb: v('Asked you for a Vault item', 'Asking you for a Vault item') };
-    case 'ask_form': return { verb: v('Asked you to fill in a card', 'Asking you to fill in a card') };
-    case 'start_goal': return { verb: v('Proposed a goal', 'Proposing a goal') };
-    case 'finish_goal': return { verb: v('Finished its goal', 'Finishing its goal') };
-    default: return { verb: `${v('Used', 'Using')} ${bridge.replace(/_/g, ' ')}` };
+    case 'apps_search': return { verb: tr(k('shared.trail.lookedForAppTool')) };
+    case 'apps_tool_schemas': return { verb: tr(k('shared.trail.readAppTool')) };
+    case 'apps_request': return { verb: tr(k('shared.trail.askedToConnect')), object: str('slug') };
+    case 'send_message': return { verb: tr(k('shared.trail.sentMessage')) };
+    case 'send_voice': return { verb: tr(k('shared.trail.sentVoice')) };
+    case 'message_bot': return { verb: tr(k('shared.trail.messaged')), object: str('bot') ?? tr('shared.trail.aBot') };
+    case 'message_bots': return { verb: tr(k('shared.trail.messagedEveryBot')) };
+    case 'post_to_group': return { verb: tr(k('shared.trail.postedTo')), object: str('group') ?? tr('shared.trail.aGroup') };
+    case 'mac_files_list': return { verb: tr(k('shared.trail.lookedInMac')) };
+    case 'mac_files_find': return { verb: tr(k('shared.trail.searchedMac')), object: str('query') ? tr('shared.tool.quoted', { text: truncate(str('query')!, 60) }) : undefined };
+    case 'mac_files_get': return { verb: tr(k('shared.trail.readFromMac')), object: str('path') ? basename(str('path')!) : undefined };
+    case 'mac_files_put': return { verb: tr(k('shared.trail.savedToMac')), object: str('path') ? basename(str('path')!) : undefined };
+    case 'list_routines': return { verb: tr(k('shared.trail.listedRoutines')) };
+    case 'create_routine': return { verb: tr(k('shared.trail.proposedRoutine')) };
+    case 'update_routine': return { verb: tr(k('shared.trail.changedRoutine')) };
+    case 'delete_routine': return { verb: tr(k('shared.trail.deletedRoutine')) };
+    case 'vault_list': return { verb: tr(k('shared.trail.lookedInVault')) };
+    case 'vault_fill': return { verb: tr(k('shared.trail.filledFromVault')) };
+    case 'vault_key': return { verb: tr(k('shared.trail.usedVaultKey')) };
+    case 'vault_request': return { verb: tr(k('shared.trail.askedVaultItem')) };
+    case 'ask_form': return { verb: tr(k('shared.trail.askedCard')) };
+    case 'start_goal': return { verb: tr(k('shared.trail.proposedGoal')) };
+    case 'finish_goal': return { verb: tr(k('shared.trail.finishedGoal')) };
+    default: return { verb: tr(k('shared.trail.usedTool'), { tool: bridge.replace(/_/g, ' ') }) };
   }
 }

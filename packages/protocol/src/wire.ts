@@ -8,6 +8,7 @@ import {
 import { SpeechLanguage, SpeechVoice, VoiceModelId } from './voiceModels';
 import { UsageRange, UsageScope, UsageSummarySchema } from './usage';
 import { ProviderLimitsSchema } from './limits';
+import { AgentCatalogSchema } from './modelCatalog';
 import { CHARACTER_BODY_MAX, CHARACTER_NAME_MAX, CHARACTER_PHOTO_BYTES, CHARACTER_PROMPT_MAX, CharacterDraftSchema, CharacterFaceSchema, CharacterSchema } from './characters';
 import { EndpointKind, ModelEndpointSchema } from './endpoints';
 import { BotExportIncludeSchema, BotExportIncludedSchema, ExportableSchema, SharedSkillTextSchema } from './transfer';
@@ -275,28 +276,14 @@ export const Methods = {
   'bots.import': { params: z.object({ fileId: Id, /** the bot's name here (default: as it was) */ name: z.string().optional(), /** keep its routines running here (default on) */ routines: z.boolean().optional() }), result: BotImportResultSchema },
   /**
    * A bot's memory (MEMORY.md in its folder): what it keeps across its threads. Every new agent session starts with it
-   * (the newest part when it is long, see `MEMORY_LOAD_MAX`).
+   * (the newest part when it is long, see `MEMORY_LOAD_MAX`). The bot keeps it up to date on its own, quietly.
    */
-  /**
-   * `suggestions`: ways to tidy the memory a weekly clean-up proposed (alike facts made one, or an out-of-date one
-   * dropped), waiting for the user to apply or dismiss (`bots.memory.suggestion`). Absent from older computers.
-   */
-  'bots.memory.get': {
-    params: z.object({ id: Id }),
-    result: z.object({
-      memory: z.string(), path: z.string(),
-      suggestions: z.array(z.object({ id: Id, kind: z.enum(['merge', 'drop']), lines: z.array(z.string()), text: z.string().optional() })).optional(),
-    }),
-  },
-  /** Applies (`apply`) or dismisses one of the memory's clean-up suggestions; one whose lines changed since just goes. */
-  'bots.memory.suggestion': { params: z.object({ id: Id, suggestionId: Id, apply: z.boolean() }), result: z.object({ ok: z.literal(true), applied: z.boolean() }) },
+  'bots.memory.get': { params: z.object({ id: Id }), result: z.object({ memory: z.string(), path: z.string() }) },
   /** Replaces the whole memory; a blank one clears it (a fresh file). Sessions already running aren't restarted. */
   'bots.memory.set': { params: z.object({ id: Id, memory: z.string() }), result: z.object({ ok: z.literal(true) }) },
-  /** Takes back what a capture saved to the bot's memory (the thread's "Saved 2 facts to memory" line, its `changeId`). */
-  'bots.memory.undo': { params: z.object({ id: Id, changeId: Id }), result: z.object({ ok: z.literal(true) }) },
   /**
    * About you (`ABOUT-YOU.md` beside the bot folders): what every bot knows about the user, carried first in each new
-   * thread. The user edits it in Settings; bots add what they learn (a capture's line in the thread, with Undo).
+   * thread. The user edits it in Settings; bots add what they learn, quietly.
    */
   'user.about.get': { params: Empty, result: z.object({ about: z.string(), path: z.string() }) },
   'user.about.set': { params: z.object({ about: z.string().max(20_000) }), result: z.object({ ok: z.literal(true) }) },
@@ -452,6 +439,12 @@ export const Methods = {
    * The models and reasoning efforts an agent offers: from its latest chat, else read from a short session of its own
    * (agents only list them in a session; cached for a while). For the model and effort pickers.
    */
+  /**
+   * Each agent's models with the effort levels and default of every one (protocol `modelCatalog.ts`): what was last read,
+   * read again from the agent where `stale` (over 5 min old) or `force`d. `ids` narrows it. A read in the background
+   * ends with a `providers.catalog` event.
+   */
+  'providers.catalog': { params: z.object({ ids: z.array(Id).optional(), refresh: z.enum(['stale', 'force']).optional() }).default({}), result: z.object({ catalogs: z.array(AgentCatalogSchema) }) },
   'providers.choices': { params: z.object({ id: Id }), result: z.object({ models: z.array(SessionModelSchema), efforts: z.array(SessionModelSchema), modes: z.array(SessionModelSchema).default([]) }) },
   /**
    * The agents' plan limits (protocol `limits.ts`): what was last read, read again where `stale` (over 5 min old) or
@@ -1167,6 +1160,8 @@ export const Events = {
   }),
   'provider.updated': ProviderSchema,
   'providers.updated': z.array(ProviderSchema),
+  /** agents' model catalogs were read again (`providers.catalog`): those agents' */
+  'providers.catalog': z.array(AgentCatalogSchema),
   /** the agents' plan limits moved (read again, or heard from a session): every agent's, as `providers.limits` answers */
   'providers.limits': z.array(ProviderLimitsSchema),
   /** a device login moved (`providers.deviceLogin.*`): its link and code came, it finished or failed */

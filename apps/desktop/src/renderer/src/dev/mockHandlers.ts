@@ -21,6 +21,7 @@ import { createCharacterHandlers } from './mockCharacters';
 import { createCloudHandlers, createDeviceLoginHandlers } from './mockCloud';
 import { mockUsageSummary } from './mockUsage';
 import { mockLimits } from './mockLimits';
+import { mockCatalogs } from './mockCatalog';
 import { MOCK_FOUND_PROFILES, MOCK_REGISTRY } from './mockRegistry';
 
 /** AppuBot Connect in the mock: up, with an address of its own. */
@@ -172,9 +173,7 @@ export function createHandlers(g: MockGateway): Handlers {
       g.emit('bot.deleted', { id: p.id });
       return OK;
     },
-    'bots.memory.get': (p) => ({ memory: g.memory[p.id] ?? '', path: `${bot(p.id).workspace}/MEMORY.md`, ...(p.id === IDS.appu && g.suggestions?.length ? { suggestions: g.suggestions } : {}) }),
-    'bots.memory.undo': () => OK,
-    'bots.memory.suggestion': (p) => { g.suggestions = (g.suggestions ?? []).filter((s) => s.id !== p.suggestionId); return { ok: true as const, applied: p.apply }; },
+    'bots.memory.get': (p) => ({ memory: g.memory[p.id] ?? '', path: `${bot(p.id).workspace}/MEMORY.md` }),
     'user.about.get': () => ({ about: g.about ?? `${aboutTemplate()}- [2026-11-02] Name is Sarthak; lives in Bengaluru with his wife Ananya\n- [2026-11-12] Prefers short replies, in English\n`, path: '/Users/sarthak/AppuBot/ABOUT-YOU.md' }),
     'user.about.set': (p) => { g.about = p.about; return OK; },
     'bots.memory.set': (p) => { const b = bot(p.id); g.memory[p.id] = p.memory.trim() ? p.memory : memoryTemplate(b.name); return OK; },
@@ -322,6 +321,7 @@ export function createHandlers(g: MockGateway): Handlers {
     /* ---------- providers ---------- */
     'providers.list': () => g.db.providers,
     'providers.choices': (p) => (p.id === 'codex' ? { models: [{ id: 'gpt-5.5', name: 'GPT-5.5' }, { id: 'gpt-5.5-mini', name: 'GPT-5.5 mini' }], efforts: [{ id: 'low', name: 'Low' }, { id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' }], modes: [] } : { models: [], efforts: [{ id: 'low', name: 'Low' }, { id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' }], modes: MODES }),
+    'providers.catalog': (p) => ({ catalogs: mockCatalogs(g.db.providers, p?.ids) }),
     'providers.refresh': () => {
       const now = Date.now();
       g.db.providers = g.db.providers.map((p) => (p.auth ? { ...p, auth: { ...p.auth, checkedAt: now } } : p));

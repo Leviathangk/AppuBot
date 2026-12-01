@@ -9,14 +9,13 @@ import { useRemoteComputer } from '../cloud/remoteFiles';
 import { getState, selectSelectedBot, selectSelectedThread, useStore } from '../../lib/store';
 import { activeComputer } from '../../lib/gateway';
 import { remember } from '../../lib/remembered';
-import { MEMORY_CAP_LABEL, cleanEntry, memoryStats } from '@appubot/chat-core';
-import type { MethodResult } from '@appubot/protocol';
+import { MEMORY_CAP_LABEL, memoryStats } from '@appubot/chat-core';
 import { MarkdownEditor } from '../../components/ui/MarkdownEditor';
+import { tn, useT } from '../../lib/i18n';
 
 /** a bot's memory as last read on a cloud computer (`remembered`, kept in its sealed saved copy; this Mac's own is read
  * at once from disk, and its remembered answers in localStorage never hold what a bot remembers) */
 type KeptMemory = { memory: string; path: string };
-type Suggestion = NonNullable<MethodResult<'bots.memory.get'>['suggestions']>[number];
 const memoryKey = (botId: string): string => `memory:${botId}`;
 
 /**
@@ -26,13 +25,13 @@ const memoryKey = (botId: string): string => `memory:${botId}`;
  * connection comes up and the bot's turn ends (it may have remembered something), unless an edit is on its way.
  */
 export function MemoryPanel() {
+  const t = useT();
   const remote = useRemoteComputer();
   const bot = useStore(selectSelectedBot);
   const botId = bot?.id;
   const [saved, setSaved] = useState('');
   const [draft, setDraft] = useState('');
   const [path, setPath] = useState('');
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [loading, setLoading] = useState(false);
   const loadSeq = useRef(0);
   const shown = useRef<string | undefined>(botId);
@@ -54,7 +53,7 @@ export function MemoryPanel() {
     const seq = ++loadSeq.current;
     if (!quiet) setLoading(true);
     const from = activeComputer();
-    const res = await call('bots.memory.get', { id }, { errorTitle: 'Could not load memory' });
+    const res = await call('bots.memory.get', { id }, { errorTitle: t('memory.loadFailed') });
     if (seq !== loadSeq.current) return;
     setLoading(false);
     if (!res || (quiet && editing.current)) return;
@@ -62,18 +61,7 @@ export function MemoryPanel() {
     setSaved(res.memory ?? '');
     setDraft(res.memory ?? '');
     setPath(res.path ?? '');
-    setSuggestions(res.suggestions ?? []);
     setReady(true);
-  };
-
-  /** a clean-up's suggestion applied or dismissed: what was typed is saved first, and the memory read again after */
-  const answer = async (s: Suggestion, apply: boolean) => {
-    if (!botId) return;
-    const id = botId;
-    flush();
-    setSuggestions((all) => all.filter((x) => x.id !== s.id));
-    await call('bots.memory.suggestion', { id, suggestionId: s.id, apply }, { errorTitle: apply ? 'Could not change the memory' : 'Could not dismiss it' });
-    if (shown.current === id) void load(id);
   };
 
   useEffect(() => {
@@ -83,7 +71,6 @@ export function MemoryPanel() {
     setSaved(kept?.memory ?? '');
     setDraft(kept?.memory ?? '');
     setPath(kept?.path ?? '');
-    setSuggestions([]);
     setReady(false);
     if (botId && useStore.getState().conn === 'connected') void load(botId, !!kept);
     // another bot on screen: what was typed for this one is saved first
@@ -104,7 +91,7 @@ export function MemoryPanel() {
     const id = botId;
     queue(async () => {
       const from = activeComputer();
-      const res = await call('bots.memory.set', { id, memory: value }, { errorTitle: 'Could not save memory' });
+      const res = await call('bots.memory.set', { id, memory: value }, { errorTitle: t('memory.saveFailed') });
       if (res && from === 'cloud') remember(memoryKey(id), { memory: value, path: (getState().remembered[memoryKey(id)]?.value as KeptMemory | undefined)?.path ?? '' }, from);
       if (res && shown.current === id) setSaved(value);
     });
@@ -113,7 +100,7 @@ export function MemoryPanel() {
   if (!bot) {
     return (
       <div className="flex h-full flex-col">
-        <EmptyState icon={Brain} title="No bot selected" body="Pick a bot to see what it remembers." className="flex-1" />
+        <EmptyState icon={Brain} title={t('memory.noBot')} body={t('memory.pickBot')} className="flex-1" />
       </div>
     );
   }
@@ -121,25 +108,7 @@ export function MemoryPanel() {
   return (
     <div className="flex h-full flex-col">
       {stats.overCap ? (
-        <p className="px-4 pb-2.5 text-note leading-snug text-warning">It is long: a new thread loads {MEMORY_CAP_LABEL} of it, the pinned entries and the ones closest to what it starts with first.</p>
-      ) : null}
-
-      {ready && suggestions.length ? (
-        <section aria-label="Suggestions to tidy the memory" className="mx-4 mb-2.5 flex max-h-[40%] shrink-0 flex-col gap-1 overflow-y-auto rounded-card bg-surface-2 p-1.5">
-          <p className="px-2 pt-1 pb-0.5 text-note text-muted">{bot.name} suggests tidying {suggestions.length === 1 ? 'one thing' : `${suggestions.length} things`}. Nothing changes until you apply it.</p>
-          {suggestions.map((s) => (
-            <div key={s.id} className="flex items-start gap-2 rounded-[calc(var(--radius-card)-6px)] bg-surface px-2.5 py-2">
-              <div className="min-w-0 flex-1 text-note leading-snug">
-                {s.lines.map((l, i) => <p key={i} className="text-muted line-through decoration-muted/60">{cleanEntry(l).replace(/^\[\d{4}-\d{2}-\d{2}\]\s*/, '')}</p>)}
-                {s.kind === 'merge' && s.text ? <p className="mt-0.5 text-fg">{s.text}</p> : null}
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <Button size="sm" variant="ghost" onClick={() => void answer(s, false)}>Dismiss</Button>
-                <Button size="sm" variant="secondary" onClick={() => void answer(s, true)}>{s.kind === 'merge' ? 'Merge' : 'Remove'}</Button>
-              </div>
-            </div>
-          ))}
-        </section>
+        <p className="px-4 pb-2.5 text-note leading-snug text-warning">{t('memory.overCap', { cap: MEMORY_CAP_LABEL })}</p>
       ) : null}
 
       <div className="relative flex min-h-0 flex-1 flex-col px-4">
@@ -147,9 +116,9 @@ export function MemoryPanel() {
           <div className="flex flex-1 items-center justify-center text-muted"><Spinner size={18} /></div>
         ) : !ready ? (
           <EmptyState
-            icon={Brain} title="Couldn’t load the memory" className="flex-1"
-            body={`${bot.name}’s memory is safe on the computer. Nothing is changed until it can be read.`}
-            action={<Button size="sm" variant="secondary" onClick={() => void load(bot.id)}>Try again</Button>}
+            icon={Brain} title={t('memory.cantLoad')} className="flex-1"
+            body={t('memory.cantLoadBody', { name: bot.name })}
+            action={<Button size="sm" variant="secondary" onClick={() => void load(bot.id)}>{t('chat.failure.retry')}</Button>}
           />
         ) : (
           <MarkdownEditor
@@ -160,8 +129,8 @@ export function MemoryPanel() {
             }}
             label="MEMORY.md"
             accent={bot.color}
-            ariaLabel={`${bot.name} memory`}
-            placeholder={`# Memory - ${bot.name}\n\n- Facts ${bot.name} should keep in mind in every thread.`}
+            ariaLabel={t('memory.editorLabel', { name: bot.name })}
+            placeholder={t('memory.placeholder', { name: bot.name })}
             className="min-h-0 flex-1"
           />
         )}
@@ -171,8 +140,8 @@ export function MemoryPanel() {
         <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted select-text" title={path}>
           {path || ' '}
         </span>
-        {busy ? <span role="status" className="shrink-0 text-[11px] text-muted">Saving…</span>
-          : !loading && !stats.empty ? <span className="shrink-0 text-[11px] tabular-nums text-muted">{stats.entries} entr{stats.entries === 1 ? 'y' : 'ies'} · {stats.size}</span> : null}
+        {busy ? <span role="status" className="shrink-0 text-[11px] text-muted">{t('memory.saving')}</span>
+          : !loading && !stats.empty ? <span className="shrink-0 text-[11px] tabular-nums text-muted">{tn('memory.entries', stats.entries, { size: stats.size })}</span> : null}
         {/* a remote computer's memory file isn't in this Mac's Finder */}
         {path && !remote ? (
           <Tooltip label={SHOW_IN_FOLDER}>

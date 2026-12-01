@@ -15,12 +15,13 @@ import { newId, type FileAttachment } from '@appubot/protocol';
 import type { CoreCtx } from '../context';
 import type { FileRecord } from '../store';
 import { errMsg, RpcError, todayStamp } from '../util';
+import { t } from '../i18n';
 
 /** files of the data folder that never go in an export: secrets, this computer's own identity and pairings, scratch */
 export const EXCLUDED_DATA_FILES: ReadonlySet<string> = new Set([
   'agent-keys.json', 'vault.json', 'connect.json', 'apps.json', 'connectors.json', 'devices.json', 'sent-ids.json', 'model-endpoints.json',
   'cloud-state.json', 'cloud-wake.json', 'cloud.json', 'login-item.json', 'analytics-id', 'analytics-version', 'update-attempt.json',
-  'version-policy.json', 'provider-choices.json', 'provider-updates.json', 'acp-registry.json', 'agent-auth.json',
+  'version-policy.json', 'provider-choices.json', 'model-catalog.json', 'provider-updates.json', 'acp-registry.json', 'agent-auth.json',
 ]);
 /** folders of the data folder left out: what AppuBot can download or make again, and what is secret */
 export const EXCLUDED_DATA_DIRS: ReadonlySet<string> = new Set([
@@ -112,7 +113,7 @@ export class CloudExportService {
       await zip.finish();
     } catch (e) {
       try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
-      throw new RpcError('internal', `Making the export failed: ${errMsg(e)}`);
+      throw new RpcError('internal', t('main.cloudExport.failed', { error: errMsg(e) }));
     }
     const rec: FileRecord = { id, name, mimeType: 'application/zip', size: statSync(storedPath).size, url: `/files/${id}`, storedPath, createdAt: Date.now() };
     this.ctx.store.files.update((l) => [...l, rec]);
