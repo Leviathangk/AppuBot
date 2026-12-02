@@ -1,6 +1,6 @@
 # Third-party notices
 
-AppuBot contains code adapted from the projects below. Each ported file names its source in a comment at the top. The full list, with what each one was used for, is `packages/chat-core/src/credits.json` (shown in the apps under Settings › About › Credits). The licences of npm packages, fonts, icons and speech models are in the built app's THIRD_PARTY_NOTICES.txt (`apps/desktop/scripts/notices.mjs`).
+AppuBot contains code adapted from the projects below. `packages/chat-core/src/credits.json` lists every port, what it was used for and the files it covers (the apps show the list under Settings › About › Credits). The licences of npm packages, fonts, icons and speech models are in the built app's THIRD_PARTY_NOTICES.txt (`apps/desktop/scripts/notices.mjs`).
 
 ## Synara
 
@@ -37,7 +37,7 @@ SOFTWARE.
 
 https://github.com/pingdotgg/t3code
 
-Used for: Through Synara and Akeru Bot, both built on it; directly: how the Usage page reads Claude Code, Codex, Grok, OpenCode and Pi history and prices it, and how the ⌘K palette matches and ranks what you type. Also how the model picker reads an agent's models and effort levels.
+Used for: Through Synara and Akeru Bot, both built on it; directly: how the Usage page reads Claude Code, Codex, Grok, OpenCode and Pi history and prices it, and how the ⌘K palette matches and ranks what you type. Also the model picker: each agent's model catalog with every model's options and effort levels, how the picker's list, search, trigger and options column are worked out, and how an agent's own options are read from its sessions and kept.
 
 ```text
 MIT License
