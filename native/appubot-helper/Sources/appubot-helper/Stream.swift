@@ -17,6 +17,8 @@ final class WindowStream: NSObject, SCStreamOutput, SCStreamDelegate {
     private let lock = NSLock()
     private var latest: CGImage?
     private var lastReport = Date.distantPast
+    // when the window last looked different (a complete frame came)
+    private var lastChange = Date.distantPast
     private(set) var size: (Int, Int)
     private(set) var failed: Error?
     var lastUsed = Date()
@@ -73,17 +75,36 @@ final class WindowStream: NSObject, SCStreamOutput, SCStreamDelegate {
             img = WindowStreams.ci.createCGImage(ci, from: ci.extent)
         }
         lock.lock()
-        if let img { latest = img }
+        if let img {
+            latest = img
+            lastChange = Date()
+        }
         lastReport = Date()
         lock.unlock()
     }
 
-    /// The newest frame, once the stream has reported in after `since` (waits up to `timeout`).
-    func frame(since: Date, timeout: TimeInterval) -> CGImage? {
+    /// Waits for the window to settle after `since`: it has changed, and then not again for `quiet` seconds. Gives up
+    /// at `deadline` (nothing changed, or it is still changing).
+    func settle(since: Date, quiet: TimeInterval, until deadline: Date) -> (changed: Bool, settled: Bool) {
+        while true {
+            lock.lock()
+            let change = lastChange
+            lock.unlock()
+            let now = Date()
+            let changed = change > since
+            if changed && now.timeIntervalSince(change) >= quiet { return (true, true) }
+            if now >= deadline || failed != nil { return (changed, false) }
+            usleep(3_000)
+        }
+    }
+
+    /// The newest frame, once the stream has reported in after `since` (waits up to `timeout`). `settled`: the window
+    /// was watched until it settled, so the newest frame is the window as it is and no report is waited for.
+    func frame(since: Date, timeout: TimeInterval, settled: Bool = false) -> CGImage? {
         let deadline = Date().addingTimeInterval(timeout)
         while true {
             lock.lock()
-            let img = latest, fresh = lastReport > since
+            let img = latest, fresh = settled || lastReport > since
             lock.unlock()
             if let img, fresh { return img }
             if Date() > deadline || failed != nil { return nil }
@@ -125,6 +146,14 @@ final class WindowStreams {
         return (s, true)
     }
 
+    /// The stream already running for a window, if any (none is started).
+    func running(_ wid: CGWindowID) -> WindowStream? {
+        lock.lock(); defer { lock.unlock() }
+        guard let s = streams[wid], s.failed == nil else { return nil }
+        s.lastUsed = Date()
+        return s
+    }
+
     func stopAll() -> Int {
         lock.lock(); defer { lock.unlock() }
         let n = streams.count
@@ -153,8 +182,10 @@ final class WindowStreams {
     }
 }
 
-/// window_stream_frame {window_id, max_dimension?, format?, quality?}: the window's newest frame from its stream
-/// (started on first use). The picture is the window at its backing scale, long edge capped at max_dimension.
+/// window_stream_frame {window_id, max_dimension?, format?, quality?, settled?}: the window's newest frame from its
+/// stream (started on first use). The picture is the window at its backing scale, long edge capped at max_dimension.
+/// `settled`: the caller has just watched the window settle (window_settle), so the newest frame is taken as it
+/// is; otherwise the stream has to report in first, which an unchanged window does only every so often.
 func cmdWindowStreamFrame(_ p: Params) throws -> Any {
     let t0 = Date()
     guard #available(macOS 14.0, *) else { throw HelperError("unsupported", "window streams need macOS 14") }
@@ -170,7 +201,8 @@ func cmdWindowStreamFrame(_ p: Params) throws -> Any {
     if maxDim > 0, max(w, h) > Double(maxDim) { let k = Double(maxDim) / max(w, h); w *= k; h *= k }
     let size = (max(1, Int(w.rounded())), max(1, Int(h.rounded())))
     let (s, started) = try WindowStreams.shared.stream(for: CGWindowID(wid), size: size)
-    guard let img = s.frame(since: t0, timeout: started ? 1.5 : 0.5) else {
+    let settled = try p.bool("settled") ?? false
+    guard let img = s.frame(since: t0, timeout: started ? 1.5 : 0.5, settled: settled && !started) else {
         throw HelperError("capture_failed", "window stream gave no frame (window minimised or on another Space?)")
     }
     let final = (img.width == size.0 && img.height == size.1) ? img : try resizeImage(img, width: size.0, height: size.1, opaque: false)
@@ -186,6 +218,27 @@ func cmdWindowStreamFrame(_ p: Params) throws -> Any {
         "started": started,
         "elapsed_ms": Int(Date().timeIntervalSince(t0) * 1000),
     ]
+}
+
+/// window_settle {window_id, since_ms?, cap_ms?, quiet_ms?}: waits until the window has stopped changing after an
+/// input that began `since_ms` ago (it changed, then stayed the same for `quiet_ms`), at most `cap_ms` from now.
+/// Watches the window's running picture stream; `no_stream` when there is none (the caller waits a fixed time instead).
+func cmdWindowSettle(_ p: Params) throws -> Any {
+    let t0 = Date()
+    guard #available(macOS 14.0, *) else { throw HelperError("unsupported", "window streams need macOS 14") }
+    let wid = try p.reqInt("window_id")
+    guard wid > 0, wid <= Int(UInt32.max) else { throw HelperError.invalid("window_id out of range") }
+    let sinceMs = try p.double("since_ms") ?? 0
+    let capMs = try p.double("cap_ms") ?? 250
+    let quietMs = try p.double("quiet_ms") ?? 60
+    guard sinceMs >= 0, capMs >= 0, capMs <= 5000, quietMs >= 0 else {
+        throw HelperError.invalid("since_ms, cap_ms (up to 5000) and quiet_ms must not be negative")
+    }
+    guard let s = WindowStreams.shared.running(CGWindowID(wid)) else {
+        throw HelperError("no_stream", "no picture stream is running for window \(wid) (window_stream_frame starts one)")
+    }
+    let r = s.settle(since: t0.addingTimeInterval(-sinceMs / 1000), quiet: quietMs / 1000, until: t0.addingTimeInterval(capMs / 1000))
+    return ["settled": r.settled, "changed": r.changed, "waited_ms": Int(Date().timeIntervalSince(t0) * 1000)] as [String: Any]
 }
 
 func cmdWindowStreamStop(_ p: Params) throws -> Any {
