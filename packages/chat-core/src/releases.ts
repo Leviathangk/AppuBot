@@ -9,6 +9,16 @@ import type { ReleaseNotes } from './whatsNew';
  */
 export const RELEASES: readonly ReleaseNotes[] = [
   {
+    version: '2026.1204.1',
+    features: [
+      {
+        id: 'bot-threads-in-sidebar',
+        title: 'Threads under each bot',
+        description: 'Open them from the arrow beside a bot.',
+      },
+    ],
+  },
+  {
     version: '2026.1203.2',
     features: [
       {
