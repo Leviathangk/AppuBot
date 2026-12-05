@@ -95,14 +95,13 @@ export function VaultSection() {
       <SettingsGroup
         bare
         title={VAULT_TITLE}
-        description={t('prefs.vault.desc')}
         action={(
           <span className="flex items-center gap-2">
             {/* on a remote computer whose Vault can't seal yet, a file of passwords stays out (one typed in is the person's call) */}
             {items && !unsealedRemote ? <Button size="sm" variant="ghost" onClick={() => setImporting(true)}>{t('prefs.vault.import')}</Button> : null}
             <Menu
               align="end"
-              trigger={(p) => <Button size="sm" variant="accent" iconRight={ChevronDown} {...p}>{t('prefs.vault.newItem')}</Button>}
+              trigger={(p) => <Button size="sm" variant="primary" iconRight={ChevronDown} {...p}>{t('prefs.vault.newItem')}</Button>}
               items={kinds.map((k) => ({ label: kindText(k.kind, 'one'), icon: k.icon, onSelect: () => setEditing({ kind: k.kind }) }))}
             />
           </span>
