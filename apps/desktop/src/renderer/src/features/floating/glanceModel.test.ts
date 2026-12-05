@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cornerRadius, earSize, islandSize, onIsland, rankCells, rankWakes, workState } from './glanceModel';
+import { GRID, LONG_TURN_MS, cornerRadius, earSize, gridScrolls, islandSize, newsReason, onIsland, openWidth, rankCells, rankWakes, workState } from './glanceModel';
 
 const notch = { notchWidth: 185, notchHeight: 32, band: 37, virtual: false };
 const drawn = { notchWidth: 179, notchHeight: 32, band: 32, virtual: true };
@@ -21,8 +21,8 @@ describe('islandSize', () => {
 describe('corners and ears', () => {
   it('grows the bottom corners with the height as the panel drops', () => {
     expect(cornerRadius(notch, 37, 237)).toBe(14);
-    expect(cornerRadius(notch, 137, 237)).toBe(20);
-    expect(cornerRadius(notch, 237, 237)).toBe(26);
+    expect(cornerRadius(notch, 137, 237)).toBe(22);
+    expect(cornerRadius(notch, 237, 237)).toBe(30);
     expect(cornerRadius(drawn, 32, 232)).toBe(12);
   });
   it('shows no ears inside the housing and full ones once past it', () => {
@@ -49,6 +49,17 @@ describe('ranking', () => {
     const w = (key: string, reason: Parameters<typeof rankWakes>[0][number]['reason'], at: number) => ({ key, botId: key, botName: key, reason, at });
     expect(rankWakes([w('a', 'finished', 5), w('b', 'approval', 1), w('c', 'question', 1), w('d', 'question', 3)]).map((x) => x.key)).toEqual(['d', 'c', 'b', 'a']);
   });
+  it('ranks a plain reply below every other wake', () => {
+    const w = (key: string, reason: Parameters<typeof rankWakes>[0][number]['reason'], at: number) => ({ key, botId: key, botName: key, reason, at });
+    expect(rankWakes([w('r', 'replied', 9), w('o', 'routine', 1), w('f', 'finished', 1), w('x', 'failed', 1)]).map((x) => x.key)).toEqual(['x', 'f', 'o', 'r']);
+  });
+  it('wakes for every unread reply, naming why', () => {
+    expect(newsReason({ failed: false, routine: false, runMs: 0 })).toBe('replied');
+    expect(newsReason({ failed: false, routine: false, runMs: LONG_TURN_MS - 1 })).toBe('replied');
+    expect(newsReason({ failed: false, routine: false, runMs: LONG_TURN_MS })).toBe('finished');
+    expect(newsReason({ failed: false, routine: true, runMs: 0 })).toBe('routine');
+    expect(newsReason({ failed: true, routine: true, runMs: LONG_TURN_MS })).toBe('failed');
+  });
   it('orders the panel by what each bot is doing, then by name', () => {
     const c = (name: string, state: Parameters<typeof rankCells>[0][number]['state']) => ({ botId: name, name, state, at: 0 });
     expect(rankCells([c('Zed', 'idle'), c('Amy', 'idle'), c('Bo', 'working'), c('Cy', 'question'), c('Di', 'replied')]).map((x) => x.name)).toEqual(['Cy', 'Bo', 'Di', 'Amy', 'Zed']);
@@ -57,5 +68,16 @@ describe('ranking', () => {
     expect(workState('typing')).toBe('replying');
     expect(workState('thinking')).toBe('thinking');
     expect(workState('tool')).toBe('working');
+  });
+});
+
+describe('gridScrolls', () => {
+  it('scrolls the bots only when they need more than four rows', () => {
+    const width = openWidth(notch);
+    const perRow = Math.floor((width - 2 * GRID.pad + GRID.gap) / (GRID.cell + GRID.gap));
+    expect(perRow).toBe(7);
+    expect(gridScrolls(9, width)).toBe(false);
+    expect(gridScrolls(4 * perRow, width)).toBe(false);
+    expect(gridScrolls(4 * perRow + 1, width)).toBe(true);
   });
 });
