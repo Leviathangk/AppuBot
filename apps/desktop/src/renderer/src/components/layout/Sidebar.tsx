@@ -2,7 +2,7 @@ import { tn, useT } from '../../lib/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { type Bot, type Group, type Thread } from '@appubot/protocol';
 import { GROUP_TILE_MAX, GROUP_TILE_TURN_S, activeSlugs, buildRoster, groupTileLayout, rosterPreview } from '@appubot/chat-core';
-import { ChevronDown, ChevronRight, FolderOpen, Pencil, Pin, Plus, Rss, Search, Settings, Trash2, Users } from '../ui/icons';
+import { ChevronDown, ChevronRight, FolderOpen, House, Pencil, Pin, Plus, Search, Settings, Trash2, Users } from '../ui/icons';
 import { useTodayFeed } from '../../features/today/TodayView';
 import { BotAvatar, Button, Icon, Menu, Spinner, Tooltip, cn, type BotPresence } from '../ui';
 import { call, deleteBot, openBot, openBotDetails, openThread, setPinned } from '../../lib/actions';
@@ -344,16 +344,16 @@ function ConnectApps() {
 }
 
 /**
- * Today in the top strip, beside search: a round button like its neighbours with the feed's icon, darker while the page
- * is open, with the roster's attention dot while a chat needs you (features/today).
+ * Home in the top strip, beside search: a round button like its neighbours with the house icon, darker while the page
+ * is open, with the roster's attention dot while a chat needs you (features/home).
  */
-function TodayButton({ on }: { on: boolean }) {
+function HomeButton({ on }: { on: boolean }) {
   const t = useT();
   const needs = useTodayFeed().some((x) => x.feed === 'needs');
   return (
     <Tooltip label={t('today.title')}>
       <button type="button" aria-label={t('today.title')} aria-pressed={on} onClick={() => ui.openPage('today')} className={cn(STRIP_BUTTON, RAISED, on && cn(RAISED_ON, 'text-fg'))}>
-        <Icon icon={Rss} size={16} />
+        <Icon icon={House} size={16} />
         {needs ? <span role="img" aria-label={t('sidebar.needsYou')} className={STRIP_DOT} /> : null}
       </button>
     </Tooltip>
@@ -403,11 +403,11 @@ export function Sidebar() {
     <aside className="relative flex h-full shrink-0 flex-col" style={{ width }}>
       <>
         {/* top strip: macOS's traffic lights reach in from the rail at its left; at its right three round buttons, 11px
-            apart: Today, search (it opens the ⌘K palette: bots, groups, chats, actions, settings; the roster has no field)
+            apart: Home, search (it opens the ⌘K palette: bots, groups, chats, actions, settings; the roster has no field)
             and +, which makes a bot (a group starts from a bot's menu). The computers and the account are in the rail;
             Connect apps is at the foot. The room between drags the window. */}
         <div className="drag flex h-16 shrink-0 items-center justify-end gap-[11px] pe-2.5 pl-6">
-          <TodayButton on={mainPage === 'today'} />
+          <HomeButton on={mainPage === 'today'} />
           <Tooltip label={`${t('common.search')} ${shortcut('K')}`}>
             <button type="button" aria-label={t('common.search')} onClick={() => ui.openModal({ kind: 'quick' })} className={cn(STRIP_BUTTON, RAISED)}>
               <Icon icon={Search} size={15} />
