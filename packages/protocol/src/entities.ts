@@ -317,6 +317,11 @@ export const BotSchema = z.object({
   follows: z.array(z.string()).optional(),
   /** side threads' settings from before they were the computer's (`BotThreadsSchema`); read by none now. Unreadable: absent. */
   threads: BotThreadsSchema.optional().catch(undefined),
+  /**
+   * The bot's main thread: the one chat the person talks to it in, which starts and follows its threads. Opening the bot
+   * opens it; it is never listed, deleted, renamed or archived. Absent: an older computer, where every chat is a chat.
+   */
+  mainThreadId: Id.optional().catch(undefined),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -490,6 +495,11 @@ export const ThreadSchema = z.object({
    * Absent on threads saved by older versions (their `createdAt` counts).
    */
   lastActiveAt: Timestamp.optional(),
+  /**
+   * When the person archived it (`threads.archive`), once it was done: the Threads tab lists it under Archived. Taken
+   * off when it goes again. Absent: not archived, or an older computer.
+   */
+  archivedAt: Timestamp.optional().catch(undefined),
   /**
    * A side thread's task (`ThreadTaskSchema`): absent on every other thread. A side thread is never its bot's current
    * one (`lastActiveAt` stays 0, like a group's). Unreadable: absent.
@@ -726,6 +736,8 @@ export const PartSchema = z.discriminatedUnion('type', [
     model: z.object({ providerId: Id, modelId: z.string().optional(), reason: z.enum(['limit', 'sign-in', 'down', 'back']) }).optional(),
     /** a side thread's report in the thread that started it (`TaskReportRefSchema`); `text` holds its summary. Unreadable: absent. */
     task: TaskReportRefSchema.optional().catch(undefined),
+    /** the threads this turn started, in order; `text` names them for apps that don't read this. Unreadable: absent. */
+    started: z.object({ threadIds: z.array(Id).min(1) }).optional().catch(undefined),
   }),
   /**
    * Speech: the user's recording behind a spoken message (`kind: 'recording'`; the bot only ever got its text) or the
