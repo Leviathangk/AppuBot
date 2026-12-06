@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { currentChat, type PermissionRequest } from '@appubot/protocol';
-import { isLiveTask, threadTitle } from '@appubot/chat-core';
+import { threadTitle } from '@appubot/chat-core';
 import { botAccentVars } from '@appubot/theme';
 import { Bell, MonitorSmartphone, Plus, ShieldQuestion } from '../../components/ui/icons';
 import { Button, EmptyState, Icon, cn } from '../../components/ui';
@@ -10,7 +10,6 @@ import { rpc } from '../../lib/gateway';
 import { selectSelectedBot, selectSelectedThread, ui, useStore } from '../../lib/store';
 import { ApprovalBar } from './ApprovalBar';
 import { GoalBar } from './GoalBar';
-import { ThreadsBar } from './SideThreads';
 import { ChatHeader } from './ChatHeader';
 import { NOTICE_LINE } from './NoticeCard';
 import { Composer } from './Composer';
@@ -168,13 +167,12 @@ export function ThreadView() {
   // returns it as it is. Once per thread a run, and only for the bot's current thread: on an older empty one it would
   // start another.
   const connected = useStore((s) => s.conn === 'connected' && s.hydrated);
-  // the chat started side threads and one still goes: their bar above the composer
-  const sideLive = useStore((s) => !!thread && s.threads.some((x) => x.task?.parentId === thread.id && isLiveTask(x)));
   const opened = useRef(new Set<string>());
   const botId = bot?.id;
   const threadId = thread?.id;
   const idle = !thread || thread.status === 'idle';
-  const isCurrent = useStore((s) => !!botId && (!threadId || currentChat(s.threads, botId)?.id === threadId));
+  // the bot's own chat: its main thread, else (an older computer) the one it's on now
+  const isCurrent = useStore((s) => { const main = bot?.mainThreadId; return !!botId && (!threadId || (main ? main === threadId : currentChat(s.threads, botId)?.id === threadId)); });
   useEffect(() => {
     if (!botId || !connected || !idle || !isCurrent || !(isEmpty || !threadId)) return;
     // a thread still on its way to the computer (New thread just pressed) is opened by that very call
@@ -276,7 +274,6 @@ export function ThreadView() {
                         : null
                   ) : null}
                   {thread?.goal && !docked.length ? <GoalBar key="goal" thread={thread} /> : null}
-                  {thread && sideLive && !docked.length ? <ThreadsBar key="threads" thread={thread} /> : null}
                   {docked.length ? <ApprovalBar key="approval" requests={docked} botName={bot.name} /> : null}
                 </AnimatePresence>
                 <Composer key={draftKey} thread={thread} bot={bot} draftKey={draftKey} onSend={send} docked={docked.length > 0} />

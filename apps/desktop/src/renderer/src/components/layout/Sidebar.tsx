@@ -20,7 +20,7 @@ import { useCloudLink } from '../../features/cloud/cloudClient';
 import { ResizeHandle } from './ResizeHandle';
 import { ComputerName } from './ComputerName';
 import { useComputers } from '../../features/cloud/ComputerMenu';
-import { BotThreads, StatusMark } from './ThreadList';
+import { BotThreads, StatusMark, sidebarRows } from './ThreadList';
 import { closedBots, setBotOpen, shownFromRow, threadShown } from './openBots';
 import { AnimatePresence } from 'motion/react';
 import { deleteGroup, updateGroup } from '../../features/groups/groups';
@@ -193,16 +193,17 @@ function BotRow({ bot, latest, main, selected, unread, presence, expanded, onTog
 }) {
   const t = useT();
   const work = useWorkMood(presence === 'working' ? bot.id : undefined);
+  const mainOnScreen = useStore((s) => !!bot.mainThreadId && s.selectedThreadId === bot.mainThreadId);
   return (
     <div
       // right-click opens the bot's actions (the menu button only shows for keyboard focus)
       onContextMenu={(e) => { e.preventDefault(); e.currentTarget.querySelector<HTMLButtonElement>('[data-bot-actions]')?.click(); }}
       className={cn(
         'group/row squircle relative flex w-full items-center rounded-row [anchor-scope:--bot-chevron]',
-        !selected && ROW_HOVER,
+        !(selected && (!expanded || mainOnScreen)) && ROW_HOVER,
       )}
     >
-      {selected && !expanded ? <RowWash /> : null}
+      {selected && (!expanded || mainOnScreen) ? <RowWash /> : null}
       <button
         type="button"
         aria-current={selected || undefined}
@@ -392,7 +393,7 @@ export function Sidebar() {
   const onScreenBotId = threads.find((x) => x.id === onScreenThreadId)?.botId;
   useEffect(() => { if (hydrated) setOpenBots((s) => threadShown(s, onScreenThreadId, onScreenBotId)); }, [hydrated, onScreenThreadId, onScreenBotId]);
   /** bots with threads to list: the others get no chevron */
-  const withThreads = useMemo(() => new Set(threads.filter((x) => x.source !== 'group').map((x) => x.botId)), [threads]);
+  const withThreads = useMemo(() => new Set(bots.filter((b) => sidebarRows(threads, b).length).map((b) => b.id)), [threads, bots]);
 
   const rows = useMemo(
     () => buildRoster(bots, threads, { unread, waiting: new Set(pending.map((p) => p.threadId)) }),
