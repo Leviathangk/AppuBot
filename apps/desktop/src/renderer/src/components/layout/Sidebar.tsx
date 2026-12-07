@@ -21,6 +21,7 @@ import { ComputerIcon, useComputers } from '../../features/cloud/ComputerMenu';
 import type { ComputerEntry } from '../../features/cloud/computers';
 import { useRosters } from '../../features/cloud/rosters';
 import { loadRosters, useCloudLink } from '../../features/cloud/cloudClient';
+import { watchAll } from '../../features/cloud/watchList';
 import { newBotOn, outOfReach, shownFilter, useComputerFilter } from '../../features/cloud/computerFilter';
 import { openOnComputer } from '../../features/cloud/openOn';
 import { useCloud } from '../../features/cloud/cloudAccount';
@@ -503,6 +504,9 @@ export function Sidebar() {
   const many = computers.length > 1;
   const shape = computers.map((c) => `${c.key}${c.current ? '*' : ''}${c.pending ? '~' : ''}`).join(' ');
   useEffect(() => { if (many) loadRosters(computers); }, [shape]);
+  // under All, the awake computers not on screen are followed live (features/cloud/watchList.ts)
+  useEffect(() => { watchAll(many && !filter ? computers : []); }, [shape, filter, computers.map((c) => c.server ?? '').join()]);
+  useEffect(() => () => watchAll([]), []);
   const groupsHere = useMemo(() => (groupsSupported ? allGroups : []), [allGroups, groupsSupported]);
   // places dragged on a computer not on screen, waiting for it (features/cloud/botOrder.ts)
   const waiting = useWaitingOrders((s) => s.waiting);
