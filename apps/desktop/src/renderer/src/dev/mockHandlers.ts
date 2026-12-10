@@ -27,7 +27,7 @@ import { createLiveCallHandlers } from './mockLiveCall';
 import { createCharacterHandlers } from './mockCharacters';
 import { createCloudHandlers, createDeviceLoginHandlers, mockHostOf } from './mockCloud';
 import { mockUsageSummary } from './mockUsage';
-import { mockLimits } from './mockLimits';
+import { mockLimitHistory, mockLimits } from './mockLimits';
 import { mockCatalogs } from './mockCatalog';
 import { MOCK_FOUND_PROFILES, MOCK_REGISTRY } from './mockRegistry';
 
@@ -210,7 +210,8 @@ export function createHandlers(g: MockGateway): Handlers {
       const { MockGateway } = await import('./MockGateway');
       const db = new MockGateway({ cloud: true, hostName: mockHostOf(p) }).db;
       const savedAt = Date.now() - 3_600_000;
-      return { data: JSON.stringify({ v: 1, savedAt, lists: { bots: db.bots, threads: db.threads, groups: [] }, place: {}, outbox: [] }), savedAt };
+      const remembered = Object.fromEntries((['today', '7d', '30d'] as const).map((range) => [`usage:${range}`, { at: savedAt, value: mockUsageSummary({ range, scope: 'bots' }, 0.45) }]));
+      return { data: JSON.stringify({ v: 1, savedAt, lists: { bots: db.bots, threads: db.threads, groups: [], remembered }, place: {}, outbox: [] }), savedAt };
     },
     'cloudAccount.cacheSet': (p) => {
       const key = p.computer ?? p.team ?? '';
@@ -920,6 +921,7 @@ export function createHandlers(g: MockGateway): Handlers {
     ...createLibraryHandlers(typeof location !== 'undefined' && new URLSearchParams(location.search).get('library') === 'empty'),
     'usage.summary': (p) => mockUsageSummary(p),
     'providers.limits': async (p = {}) => { if (p.refresh) await new Promise((r) => setTimeout(r, 600)); const limits = g.opts.limits === 'none' ? [] : mockLimits(g.opts.limits, g.db.providers); if (g.opts.limits !== 'none') g.db.limits = limits; return { limits: p.ids ? limits.filter((l) => p.ids!.includes(l.providerId)) : limits }; },
+    'providers.limitsHistory': (p = {}) => ({ samples: mockLimitHistory(g.opts.limits === 'none' ? [] : mockLimits(g.opts.limits, g.db.providers), p.since).filter((x) => !p.ids || p.ids.includes(x.providerId)) }),
     'storage.summary': () => MOCK_STORAGE,
     'storage.clean': () => ({ ...MOCK_STORAGE, cleanedAt: Date.now(), freedBytes: 0 }),
 

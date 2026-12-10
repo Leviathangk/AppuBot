@@ -1,5 +1,6 @@
 /** Dev-only: Settings › Usage in the browser preview, with made-up but plausible numbers (`?settings=usage`). */
 import type { MethodParams, MethodResult, UsageBucket, UsageRange, UsageTotals } from '@appubot/protocol';
+import { IDS } from './mockIds';
 
 type Summary = MethodResult<'usage.summary'>;
 
@@ -37,13 +38,16 @@ const BOTS = [
   { dir: 'juno', share: 0.08 }, { dir: 'tally', share: 0.07 }, { dir: 'echo', share: 0.05 }, { dir: 'appu', share: 0.6 }, { dir: 'ledger', share: 0.4 },
 ];
 
-export function mockUsageSummary(p: MethodParams<'usage.summary'>): Summary {
+/** the chats that used the most, by their mock ids (mockData.ts) */
+const CHATS = [{ id: IDS.appuGoa, share: 0.09 }, { id: IDS.expenses, share: 0.07 }, { id: IDS.appuScreens, share: 0.04 }, { id: IDS.appuDaily, share: 0.02 }];
+
+export function mockUsageSummary(p: MethodParams<'usage.summary'>, share = 1): Summary {
   const range: UsageRange = p.range ?? '7d';
   const scope = p.scope ?? 'all';
   // `?usage=none`: nothing used yet (a new computer)
   if (new URLSearchParams(location.search).get('usage') === 'none') return emptySummary(range, scope);
   // only the bots' part: about a third of it
-  const k = scope === 'bots' ? 0.34 : 1;
+  const k = (scope === 'bots' ? 0.34 : 1) * share;
   const now = Date.now();
   const d = new Date(now);
   const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -78,11 +82,21 @@ export function mockUsageSummary(p: MethodParams<'usage.summary'>): Summary {
     series: series.map((b) => ({ ...b, costUsd: (b.costUsd / Math.max(cost, 1e-9)) * sum })),
     models: models.sort((a, b) => b.costUsd - a.costUsd),
     agents: AGENTS.map((a) => ({ id: a.id, name: a.name, ...split(a.share), costUsd: sum * a.share })),
+    agentSeries: (() => {
+      const shown = series.map((b) => ({ ...b, costUsd: (b.costUsd / Math.max(cost, 1e-9)) * sum }));
+      const weights = shown.map((_, i) => AGENTS.map((a, n) => a.share * (0.5 + noise(i * 5 + n * 11))));
+      return AGENTS.map((a, n) => ({
+        id: a.id,
+        tokens: shown.map((b, i) => Math.round((b.tokens * weights[i]![n]!) / weights[i]!.reduce((x, y) => x + y, 0))),
+        costUsd: shown.map((b, i) => (b.costUsd * weights[i]![n]!) / weights[i]!.reduce((x, y) => x + y, 0)),
+      }));
+    })(),
     sources: AGENTS.map((a) => ({ id: a.id, name: a.name })),
     bots: BOTS.map((b, n) => {
       const s = series.map((x, i) => Math.round(x.tokens * b.share * (0.35 + 1.3 * noise(i * 7 + n * 13))));
       return { dir: b.dir, tokens: s.reduce((a, v) => a + v, 0), costUsd: (cost * b.share * sum) / Math.max(cost, 1e-9), series: s };
     }).sort((a, b) => b.tokens - a.tokens),
+    chats: CHATS.map((c, n) => ({ threadId: c.id, tokens: Math.round(tokens * c.share * k), costUsd: sum * c.share, last: now - (n + 1) * 3_600_000 })),
     pricesAsOf: '2026-10-28',
   };
 }

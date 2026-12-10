@@ -205,6 +205,52 @@ describe('LimitsService', () => {
     expect(codex.windows.find((w) => w.id === 'codex:primary')!.usedPercent).toBe(55);
     expect(codex.windows.find((w) => w.id === 'codex:secondary')!.usedPercent).toBe(40);
   });
+
+  it('tells the person once when a window passes 80% and once at 95%, and keeps what it sent in its file (for a restart)', async () => {
+    const notify = vi.spyOn(s().notifications, 'notify');
+    try {
+      const resetsAt = Math.round((NOW + 2 * 3_600_000) / 1000);
+      const note = (utilization: number) => s().limits.noteRateLimit('claude-code', '', { status: 'allowed', unifiedWindows: { five_hour: { utilization, resetsAt } } }, 'claude-opus-5-5');
+      note(0.5);
+      expect(notify).not.toHaveBeenCalled();
+      note(0.85);
+      note(0.86);
+      expect(notify.mock.calls.map((c) => [c[0].title.replace(' (fake)', ''), c[0].level])).toEqual([['Claude Code has used 80% of its 5-hour limit', 'warning']]);
+      note(0.97);
+      expect(notify.mock.calls.map((c) => [c[0].title.replace(' (fake)', ''), c[0].level])).toEqual([['Claude Code has used 80% of its 5-hour limit', 'warning'], ['Claude Code has used 95% of its 5-hour limit', 'error']]);
+      const saved = JSON.parse(readFileSync(join(root, 'data', 'provider-limits.json'), 'utf8')) as { alerted?: string[] };
+      expect(saved.alerted?.filter((k) => k.startsWith(`claude-code|five_hour|${resetsAt * 1000}|`))).toHaveLength(2);
+    } finally {
+      notify.mockRestore();
+    }
+  });
+
+  it('sends no limit alert when they are switched off', async () => {
+    const notify = vi.spyOn(s().notifications, 'notify');
+    const was = s().settings.get().notifications;
+    await s().settings.update({ notifications: { ...was, limits: false } });
+    try {
+      s().limits.noteRateLimit('claude-code', '', { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.9, resetsAt: Math.round((NOW + 4 * 3_600_000) / 1000) } } }, 'claude-opus-5-5');
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      await s().settings.update({ notifications: was });
+      notify.mockRestore();
+    }
+  });
+
+  it('keeps how each window was used in its own file, and answers it for this computer’s logins only', async () => {
+    const resetsAt = Math.round((NOW + 2 * 86_400_000) / 1000);
+    s().limits.noteRateLimit('claude-code', '', { status: 'allowed', unifiedWindows: { seven_day: { utilization: 0.31, resetsAt } } }, 'claude-opus-5-5');
+    const mine = s().limits.history('', ['claude-code']);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((x) => x.providerId === 'claude-code')).toBe(true);
+    expect(mine.filter((x) => x.windowId === 'seven_day').at(-1)?.usedPercent).toBe(31);
+    expect(s().limits.history('', undefined, Date.now() + 60_000)).toEqual([]);
+    expect(s().limits.history('person@example.com')).toEqual([]);
+    const saved = JSON.parse(readFileSync(join(root, 'data', 'provider-limits-history.json'), 'utf8')) as { v: number; samples: [string, string, number, number][] };
+    expect(saved.v).toBe(1);
+    expect(saved.samples.filter((x) => x[0] === 'claude-code' && x[1] === 'seven_day').at(-1)?.[3]).toBe(31);
+  });
 });
 
 describe('LimitsService on a person’s own server', () => {

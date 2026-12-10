@@ -1,25 +1,33 @@
-import { useEffect, useMemo, useState } from 'react';
-import { agentDisplayName, agentLimits, cacheHitRate, clockHours, extraUsageText, formatTokens, formatUsd, intlLocale, limitsStatusText, ACTIVITY_KEY, activityDays, dayKey, mergeDays, readLedger, usageRanges } from '@appubot/chat-core';
-import type { ProviderLimits, UsageBucket, UsageRange, UsageSummary, UsageTotals } from '@appubot/protocol';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { agentDisplayName, agentLimits, agentWindows, cacheHitRate, threadTitle, updatedAgoText, clockHours, extraUsageText, formatTokens, formatUsd, intlLocale, limitsStatusText, ACTIVITY_KEY, activityDays, dayKey, mergeDays, readLedger, usageRanges } from '@appubot/chat-core';
+import type { Bot, LimitSample, LimitWindow, ProviderLimits, Thread, UsageBucket, UsageRange, UsageSummary, UsageTotals } from '@appubot/protocol';
 import { agentChoices, providerBase } from '@appubot/protocol';
-import { RefreshCw } from '../../../components/ui/icons';
-import { Button, Tooltip, cn } from '../../../components/ui';
+import { Download, RefreshCw } from '../../../components/ui/icons';
+import { BotAvatar, Button, Tooltip, cn } from '../../../components/ui';
 import { RollingText } from '../../../components/rare/AnimatedCounter';
 import { GitHubActivity, type ActivityDay } from '../../../components/rare/GitHubActivity';
 import { call } from '../../../lib/actions';
 import { rpc } from '../../../lib/gateway';
 import { remember, useRemembered } from '../../../lib/remembered';
 import { useThisComputer } from '../../cloud/thisComputer';
-import { useStore } from '../../../lib/store';
+import { ui, useStore } from '../../../lib/store';
 import { AgentGlyph } from '../../providers/ModelPicker';
 import { ProviderLogo } from '../../providers/providerLogos';
 import { LimitMeter, LimitWindowRow, TONE_TEXT } from '../../providers/LimitMeter';
 import { catalogModels } from '../../providers/useChoices';
-import { refreshLimits, useAllLimits, useNow } from '../../providers/useLimits';
-import { USAGE_ACTIVITY_TITLE, USAGE_BY_AGENT_TITLE, USAGE_BY_MODEL_TITLE, USAGE_LIMITS_TITLE, USAGE_TITLE } from '../nav';
+import { refreshLimits, useAllLimits, useLimitHistory, useNow } from '../../providers/useLimits';
+import { USAGE_ACTIVITY_TITLE, USAGE_BY_AGENT_TITLE, USAGE_BY_BOT_TITLE, USAGE_BY_CHAT_TITLE, USAGE_BY_MODEL_TITLE, USAGE_LIMITS_TITLE, USAGE_TITLE, USAGE_TRENDS_TITLE } from '../nav';
 import { SETTINGS_ROW, SettingsCard, SettingsEmptyState, SettingsGroup, SettingsSegmented, SectionLoading } from './shared';
 import { tn, useT } from '../../../lib/i18n';
 import { usageCardId, useUsageFocus } from '../../usage/usageFocus';
+import { usageCsv, usageCsvName } from '../../usage/usageCsv';
+import { addUpUsage } from '../../usage/usageAll';
+import { rememberedOn } from '../../cloud/cloudClient';
+import { ComputerIcon, useComputers } from '../../cloud/ComputerMenu';
+import { shownFilter, useComputerFilter } from '../../cloud/computerFilter';
+import { useRosters } from '../../cloud/rosters';
+import type { ComputerEntry } from '../../cloud/computers';
+import { browserSave } from '../../cloud/remoteFiles';
 
 /*
  * Settings › Usage: how much the bots used their agents (only requests run in a bot's
@@ -51,6 +59,33 @@ const axisLabel = (b: UsageBucket, bucket: UsageSummary['bucket']): string =>
     : new Date(b.start).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' });
 
 /** one bar per hour or day: cost, or tokens when nothing had a price */
+/** the stacks' shades of the accent, the most used agent first */
+const STACK_SHADES = [1, 0.62, 0.38, 0.2];
+
+/**
+ * The chart's stacks: each agent's part of every bar (`agentSeries`), most used first, the ones past the fourth together.
+ * Null when one agent or none used the range (a plain bar says it all), or the computer predates it.
+ */
+function chartStacks(data: UsageSummary, byCost: boolean, other: string): { names: string[]; parts: number[][] } | null {
+  const rows = (data.agentSeries ?? [])
+    .map((a) => {
+      const values = byCost ? a.costUsd : a.tokens;
+      return { name: data.agents.find((x) => x.id === a.id)?.name ?? a.id, values, total: values.reduce((x, y) => x + y, 0) };
+    })
+    .filter((r) => r.total > 0)
+    .sort((x, y) => y.total - x.total);
+  if (rows.length < 2) return null;
+  const shown = rows.length > STACK_SHADES.length ? rows.slice(0, STACK_SHADES.length - 1) : rows;
+  const rest = rows.slice(shown.length);
+  const names = shown.map((r) => r.name);
+  const parts = data.series.map((_, i) => shown.map((r) => r.values[i] ?? 0));
+  if (rest.length) {
+    names.push(other);
+    parts.forEach((p, i) => p.push(rest.reduce((x, r) => x + (r.values[i] ?? 0), 0)));
+  }
+  return { names, parts };
+}
+
 function UsageChart({ data }: { data: UsageSummary }) {
   const t = useT();
   const [hover, setHover] = useState<number | null>(null);
@@ -63,6 +98,7 @@ function UsageChart({ data }: { data: UsageSummary }) {
   const h = hover === null ? undefined : data.series[hover];
   const last = data.series.length - 1;
   const ticks = [0, Math.floor(last / 2), last];
+  const stacks = useMemo(() => chartStacks(data, byCost, t('prefs.usage.otherAgents')), [data, byCost, t]);
   return (
     <div className={cn(SETTINGS_ROW, 'flex flex-col gap-2 py-4')}>
       <div className="flex min-h-5 items-baseline justify-between gap-4 text-note">
@@ -89,12 +125,17 @@ function UsageChart({ data }: { data: UsageSummary }) {
             <div key={b.start} className="flex h-full min-w-0 flex-1 items-end justify-center" onMouseEnter={() => setHover(i)}>
               <div
                 className={cn(
-                  'mx-auto w-full max-w-10 rounded-t-[4px] bg-accent transition-opacity duration-100',
+                  'mx-auto flex w-full max-w-10 flex-col-reverse gap-px overflow-hidden rounded-t-[4px] transition-opacity duration-100',
+                  !stacks && 'bg-accent',
                   hover !== null && hover !== i && 'opacity-45',
                   b.start > now && 'opacity-0',
                 )}
                 style={{ height: v > 0 ? `max(2px, ${pct}%)` : 0 }}
-              />
+              >
+                {stacks && v > 0 ? stacks.parts[i]!.map((part, k) => (
+                  part > 0 ? <div key={k} className="w-full shrink-0 bg-accent" style={{ flexGrow: part, flexBasis: 0, opacity: STACK_SHADES[k] }} /> : null
+                )) : null}
+              </div>
             </div>
           );
         })}
@@ -115,29 +156,53 @@ function UsageChart({ data }: { data: UsageSummary }) {
           );
         })}
       </div>
+      {stacks ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-note text-muted">
+          {stacks.names.map((name, k) => (
+            <span key={name} className="inline-flex min-w-0 items-center gap-1.5">
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-accent" style={{ opacity: STACK_SHADES[k] }} />
+              <span className="truncate">{name}</span>
+            </span>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
 
-/** a table: name, then numbers (tokens, cache hit, cost) */
+type UsageRow = { key: string; name: string; tokens: number; costUsd: number; priced?: boolean; leading?: ReactNode; sub?: string; onClick?: () => void };
+
+/** a table: name, then numbers (tokens, cache hit when the rows have it, cost); a row with `onClick` opens what it names */
 function UsageTable({ rows, nameLabel }: {
   nameLabel: string;
-  rows: (UsageTotals & { key: string; name: string; priced?: boolean })[];
+  rows: (UsageRow & Partial<UsageTotals>)[];
 }) {
   const t = useT();
+  const cache = rows.some((r) => r.cacheRead !== undefined);
+  const cols = cache ? 'grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_5.5rem]' : 'grid-cols-[minmax(0,1fr)_4.5rem_5.5rem]';
   return (
     <SettingsCard>
-      <div className={cn(SETTINGS_ROW, 'settings-row-dense grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_5.5rem] gap-3 py-2 text-note text-muted')}>
+      <div className={cn(SETTINGS_ROW, 'settings-row-dense grid gap-3 py-2 text-note text-muted', cols)}>
         <span>{nameLabel}</span>
         <span className={NUM}>{t('prefs.usage.col.tokens')}</span>
-        <span className={NUM}>{t('prefs.usage.col.cache')}</span>
+        {cache ? <span className={NUM}>{t('prefs.usage.col.cache')}</span> : null}
         <span className={NUM}>{t('prefs.usage.col.cost')}</span>
       </div>
       {rows.map((r) => (
-        <div key={r.key} className={cn(SETTINGS_ROW, 'settings-row-dense grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_5.5rem] items-center gap-3 py-2.5 text-copy')}>
-          <span className="truncate font-medium text-fg">{r.name}</span>
+        <div
+          key={r.key}
+          {...(r.onClick ? { role: 'button', tabIndex: 0, onClick: r.onClick, onKeyDown: (e: { key: string; preventDefault(): void }) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); r.onClick!(); } } } : {})}
+          className={cn(SETTINGS_ROW, 'settings-row-dense grid items-center gap-3 py-2.5 text-copy', cols, r.onClick && 'cursor-default outline-none hover:bg-[color-mix(in_srgb,var(--ab-fg)_4.5%,transparent)] active:bg-[color-mix(in_srgb,var(--ab-fg)_8%,transparent)] focus-visible:bg-[color-mix(in_srgb,var(--ab-fg)_4.5%,transparent)]')}
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            {r.leading}
+            <span className="min-w-0">
+              <span className="block truncate font-medium text-fg">{r.name}</span>
+              {r.sub ? <span className="block truncate text-note text-muted">{r.sub}</span> : null}
+            </span>
+          </span>
           <span className={cn(NUM, 'text-fg')}>{formatTokens(r.tokens)}</span>
-          <span className={cn(NUM, 'text-muted')}>{cacheHitRate(r) || '-'}</span>
+          {cache ? <span className={cn(NUM, 'text-muted')}>{r.cacheRead !== undefined ? cacheHitRate(r as UsageTotals) || '-' : '-'}</span> : null}
           {r.priced === false ? (
             <Tooltip label={t('prefs.usage.noPrice.title')}>
               <span className={cn(NUM, 'text-muted')}>{t('prefs.usage.noPrice')}</span>
@@ -172,7 +237,7 @@ function useFocusedCard(providerId: string): boolean {
 }
 
 /** One agent's card: its glyph, name, plan pill and account, then a row per window and the extra usage. */
-function LimitsCard({ l, now, wide }: { l: ProviderLimits; now: number; wide: boolean }) {
+function LimitsCard({ l, now, wide, history }: { l: ProviderLimits; now: number; wide: boolean; history?: readonly LimitSample[] }) {
   const t = useT();
   const providers = useStore((s) => s.providers);
   const threads = useStore((s) => s.threads);
@@ -200,7 +265,7 @@ function LimitsCard({ l, now, wide }: { l: ProviderLimits; now: number; wide: bo
       </div>
       {l.status === 'error' || l.status === 'live' ? <div className={cn('px-4 pb-2 text-note', l.status === 'error' ? 'text-danger' : 'text-muted')}>{limitsStatusText(l, now)}</div> : null}
       {l.spendLimitReached ? <div className="px-4 py-2 text-note text-danger">{t('prefs.usage.spendLimit')}</div> : null}
-      {l.windows.map((w) => <LimitWindowRow key={w.id} w={w} limits={l} models={models} now={now} compact={!wide} />)}
+      {l.windows.map((w) => <LimitWindowRow key={w.id} w={w} limits={l} models={models} now={now} compact={!wide} samples={history?.filter((x) => x.providerId === l.providerId && x.windowId === w.id)} />)}
       {l.extra?.enabled || l.extra?.usedUsd !== undefined ? (
         wide ? (
           <div className="grid grid-cols-[minmax(7rem,1.1fr)_minmax(0,2fr)_6.5rem_minmax(8rem,1fr)] items-center gap-4 px-4 py-3">
@@ -226,7 +291,7 @@ function LimitsCard({ l, now, wide }: { l: ProviderLimits; now: number; wide: bo
 }
 
 /** Settings › Usage › Plan limits: a card per agent with limits, one quiet line for the rest. */
-function PlanLimitsGroup() {
+function PlanLimitsGroup({ history }: { history?: readonly LimitSample[] }) {
   const t = useT();
   const supported = useStore((s) => s.limitsSupported);
   const providers = useStore((s) => s.providers);
@@ -242,11 +307,18 @@ function PlanLimitsGroup() {
   const sorted = [...withLimits].sort((a, b) => b.windows.length - a.windows.length);
   const wide = sorted.length === 1 || (sorted[0]?.windows.length ?? 0) > 2 ? sorted.slice(0, 1) : [];
   const rest = sorted.filter((l) => !wide.includes(l));
+  // when the numbers were last read (a card whose read failed says so itself)
+  const updatedAt = withLimits.reduce<number | undefined>((m, l) => (m === undefined || l.updatedAt > m ? l.updatedAt : m), undefined);
   const quiet = without.map((l) => `${name(l.providerId)}: ${l.message ?? limitsStatusText(l, now).toLowerCase()}`).join(' · ');
   return (
     <SettingsGroup
       title={USAGE_LIMITS_TITLE}
-      action={<Button size="sm" variant="ghost" icon={RefreshCw} loading={refreshing} onClick={() => void refresh()}>{t('prefs.common.refresh')}</Button>}
+      action={(
+        <div className="flex items-center gap-2">
+          {updatedAt ? <span className="text-note text-muted tabular-nums">{updatedAgoText(updatedAt, now)}</span> : null}
+          <Button size="sm" variant="ghost" icon={RefreshCw} loading={refreshing} onClick={() => void refresh()}>{t('prefs.common.refresh')}</Button>
+        </div>
+      )}
       bare
     >
       {!withLimits.length ? (
@@ -255,13 +327,91 @@ function PlanLimitsGroup() {
         </SettingsEmptyState>
       ) : (
         <div className="flex flex-col gap-3">
-          {wide.map((l) => <LimitsCard key={l.providerId} l={l} now={now} wide />)}
+          {wide.map((l) => <LimitsCard key={l.providerId} l={l} now={now} history={history} wide />)}
           {/* one card left over takes the full width like the one above it, never half a row */}
-          {rest.length === 1 ? <LimitsCard key={rest[0]!.providerId} l={rest[0]!} now={now} wide /> : null}
-          {rest.length > 1 ? <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{rest.map((l) => <LimitsCard key={l.providerId} l={l} now={now} wide={false} />)}</div> : null}
+          {rest.length === 1 ? <LimitsCard key={rest[0]!.providerId} l={rest[0]!} now={now} history={history} wide /> : null}
+          {rest.length > 1 ? <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{rest.map((l) => <LimitsCard key={l.providerId} l={l} now={now} history={history} wide={false} />)}</div> : null}
           {quiet ? <p className="px-4 text-note leading-normal text-muted">{quiet}</p> : null}
         </div>
       )}
+    </SettingsGroup>
+  );
+}
+
+/**
+ * A window's use over the range as a line (`providers.limitsHistory`): it holds each reading until the next, so a
+ * reset drops straight down. From the last reading before the range, to the window's use now.
+ */
+function trendPoints(w: LimitWindow, samples: readonly LimitSample[], from: number, now: number): [number, number][] {
+  const before = samples.filter((x) => x.ts < from).at(-1);
+  const inside = samples.filter((x) => x.ts >= from && x.ts <= now);
+  const pts: [number, number][] = [];
+  let last: number | undefined = before?.usedPercent;
+  if (last !== undefined) pts.push([from, last]);
+  for (const x of inside) {
+    if (last !== undefined) pts.push([x.ts, last]);
+    pts.push([x.ts, x.usedPercent]);
+    last = x.usedPercent;
+  }
+  if (last === undefined) return [];
+  const current = w.resetsAt !== undefined && w.resetsAt <= now ? 0 : w.usedPercent;
+  pts.push([now, last], [now, current]);
+  return pts;
+}
+
+function TrendLine({ points, from, now }: { points: [number, number][]; from: number; now: number }) {
+  const x = (ts: number) => (((ts - from) / Math.max(1, now - from)) * 100).toFixed(2);
+  const y = (u: number) => (24 - (Math.max(0, Math.min(100, u)) / 100) * 22).toFixed(2);
+  const line = points.map(([ts, u]) => `${x(ts)},${y(u)}`).join(' ');
+  const first = points[0]!;
+  const area = `M${x(first[0])},24 L${line.replaceAll(' ', ' L')} L${x(now)},24 Z`;
+  return (
+    <svg aria-hidden viewBox="0 0 100 24" preserveAspectRatio="none" className="h-7 w-full overflow-visible text-[color-mix(in_srgb,var(--ab-fg)_42%,transparent)]">
+      <line x1="0" y1="24" x2="100" y2="24" vectorEffect="non-scaling-stroke" className="stroke-[color-mix(in_srgb,var(--ab-fg)_12%,transparent)]" strokeWidth={1} />
+      <path d={area} className="fill-current opacity-15" />
+      <polyline points={line} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+/** Each signed-in agent's general windows over the page's range, from the computer's limit history. */
+function TrendsGroup({ history, from }: { history?: readonly LimitSample[]; from: number }) {
+  const t = useT();
+  const providers = useStore((s) => s.providers);
+  const limits = useStore((s) => s.limits);
+  const now = useNow(60_000);
+  const rows = useMemo(() => {
+    if (!history?.length) return [];
+    return limits
+      .filter((l) => l.windows.length && l.status !== 'unavailable' && l.status !== 'signed_out')
+      .flatMap((l) => agentWindows(l).map((w) => {
+        const samples = history.filter((x) => x.providerId === l.providerId && x.windowId === w.id);
+        return { l, w, points: trendPoints(w, samples, from, now) };
+      }))
+      .filter((r) => r.points.length > 2);
+  }, [history, limits, from, now]);
+  if (!rows.length) return null;
+  return (
+    <SettingsGroup title={USAGE_TRENDS_TITLE} bare>
+      <SettingsCard>
+        {rows.map(({ l, w, points }) => {
+          const p = providers.find((x) => x.id === l.providerId);
+          const agent = p ?? { id: l.providerId, name: l.providerId };
+          return (
+            <div key={`${l.providerId}:${w.id}`} className={cn(SETTINGS_ROW, 'settings-row-dense grid grid-cols-[minmax(8rem,1fr)_minmax(0,2.4fr)_5.5rem] items-center gap-4 py-2.5')}>
+              <span className="flex min-w-0 items-center gap-2.5">
+                <AgentGlyph agent={agent} size={16} />
+                <span className="min-w-0">
+                  <span className="block truncate text-copy font-medium text-fg">{agentDisplayName(agent, providers)}</span>
+                  <span className="block truncate text-note text-muted">{w.label}</span>
+                </span>
+              </span>
+              <TrendLine points={points} from={from} now={now} />
+              <span className={cn(NUM, 'text-copy text-fg')}>{t('shared.limit.used', { percent: Math.round(points.at(-1)![1]) })}</span>
+            </div>
+          );
+        })}
+      </SettingsCard>
     </SettingsGroup>
   );
 }
@@ -324,29 +474,120 @@ function ActivityGroup({ shown }: { shown: UsageSummary | null }) {
   );
 }
 
+/** By bot (each bot's folder's part, named and pictured) and By chat (the chats that used the most; a click opens one). */
+function BotsAndChats({ data, elsewhere }: { data: UsageSummary; elsewhere?: { bots: readonly Bot[]; threads: readonly Thread[] } }) {
+  const t = useT();
+  const here = useStore((s) => s.bots);
+  const hereThreads = useStore((s) => s.threads);
+  const bots = useMemo(() => (elsewhere ? [...here, ...elsewhere.bots] : here), [here, elsewhere]);
+  const threads = useMemo(() => (elsewhere ? [...hereThreads, ...elsewhere.threads] : hereThreads), [hereThreads, elsewhere]);
+  const onScreen = useMemo(() => new Set(hereThreads.map((x) => x.id)), [hereThreads]);
+  const byDir = useMemo(() => new Map(bots.map((b) => [folderName(b.workspace), b])), [bots]);
+  const botRows: UsageRow[] = (data.bots ?? []).filter((r) => r.tokens > 0).map((r) => {
+    const bot = byDir.get(r.dir);
+    return { key: r.dir, name: bot?.name ?? r.dir, tokens: r.tokens, costUsd: r.costUsd, leading: bot ? <BotAvatar bot={bot} size={20} still /> : <span aria-hidden className="size-5 shrink-0" /> };
+  });
+  const botOf = new Map(bots.map((b) => [b.id, b]));
+  const chatRows: UsageRow[] = (data.chats ?? []).flatMap((c) => {
+    const th = threads.find((x) => x.id === c.threadId);
+    if (!th) return [];
+    const bot = botOf.get(th.botId);
+    return [{ key: c.threadId, name: threadTitle(th), sub: bot?.name, tokens: c.tokens, costUsd: c.costUsd, leading: bot ? <BotAvatar bot={bot} size={20} still /> : <span aria-hidden className="size-5 shrink-0" />, ...(onScreen.has(c.threadId) ? { onClick: () => ui.openThread(c.threadId) } : {}) }];
+  });
+  return (
+    <>
+      {botRows.length ? (
+        <SettingsGroup title={USAGE_BY_BOT_TITLE} bare>
+          <UsageTable nameLabel={t('prefs.usage.col.bot')} rows={botRows} />
+        </SettingsGroup>
+      ) : null}
+      {chatRows.length ? (
+        <SettingsGroup title={USAGE_BY_CHAT_TITLE} bare>
+          <UsageTable nameLabel={t('prefs.usage.col.chat')} rows={chatRows} />
+        </SettingsGroup>
+      ) : null}
+    </>
+  );
+}
+
+/** a folder's last part, whichever the slashes */
+const folderName = (p: string | undefined): string => (p ?? '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? '';
+
+/**
+ * With the sidebar's filter on All and more than one computer: the other computers' last answers for `key` (their
+ * saved copies; this Mac's own while another is on screen), each with when it was read. Nothing is woken or asked.
+ */
+function useElsewhere(key: string, range: UsageRange): { computers: ComputerEntry[]; answers: { c: ComputerEntry; at: number; value: UsageSummary }[] } {
+  const filter = useComputerFilter((s) => s.key);
+  const { computers } = useComputers();
+  const all = computers.length > 1 && shownFilter(filter, computers) === null;
+  const others = all ? computers.filter((c) => !c.current && !c.pending) : [];
+  const sig = others.map((c) => `${c.key}:${c.team ?? ''}`).join(',');
+  const [answers, setAnswers] = useState<{ c: ComputerEntry; at: number; value: UsageSummary }[]>([]);
+  useEffect(() => {
+    let live = true;
+    void Promise.all(others.map(async (c) => {
+      const r = (await rememberedOn(c).catch(() => ({})) as Record<string, { at: number; value: unknown }>)[key];
+      const v = r?.value as UsageSummary | undefined;
+      return v && v.range === range && Array.isArray(v.series) && v.totals ? { c, at: r!.at, value: v } : null;
+    })).then((xs) => { if (live) setAnswers(xs.filter((x): x is NonNullable<typeof x> => !!x)); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, key, range]);
+  return { computers: others, answers: all ? answers : [] };
+}
+
 export function UsageSection() {
   const t = useT();
   const computer = useThisComputer();
   const [range, setRange] = useState<UsageRange>('7d');
+  const supported = useStore((s) => s.limitsSupported);
   // the last numbers read show at once (lib/remembered.ts, per computer); a fresh read replaces them when it lands
   // (a first look reads weeks of logs: longer than a normal call)
-  const { data, loading, failed, reload } = useRemembered<UsageSummary>(`usage:${range}`, () =>
+  const { data: own, loading, failed, reload } = useRemembered<UsageSummary>(`usage:${range}`, () =>
     call('usage.summary', { range, scope: 'bots' }, { errorTitle: t('prefs.usage.readFailed'), timeoutMs: 120_000 }));
+  // the sidebar on All: every computer's last answer added up (this one's live)
+  const elsewhere = useElsewhere(`usage:${range}`, range);
+  const data = useMemo(() => (own && elsewhere.answers.length ? addUpUsage([own, ...elsewhere.answers.map((a) => a.value)]) : own), [own, elsewhere.answers]);
+  const rosters = useRosters((s) => s.lists);
+  const elsewhereLists = useMemo(() => (elsewhere.answers.length ? {
+    bots: elsewhere.answers.flatMap((a) => rosters[a.c.key]?.bots ?? []),
+    threads: elsewhere.answers.flatMap((a) => rosters[a.c.key]?.threads ?? []),
+  } : undefined), [elsewhere.answers, rosters]);
+  const now = useNow(60_000);
 
   const phrase = usageRanges().find((r) => r.id === range)?.phrase ?? '';
   const totals = data?.totals;
   const empty = !!data && data.sources.length === 0;
   const unused = !!data && !empty && totals!.requests === 0;
+  const history = useLimitHistory(supported);
+  const bots = useStore((s) => s.bots);
+  const threads = useStore((s) => s.threads);
+  const exportCsv = () => {
+    if (!data) return;
+    const csv = usageCsv(data, {
+      bot: (dir) => bots.find((b) => folderName(b.workspace) === dir)?.name,
+      chat: (id) => { const th = threads.find((x) => x.id === id); return th ? threadTitle(th) : undefined; },
+    });
+    browserSave(new TextEncoder().encode(csv), usageCsvName(data), 'text/csv');
+  };
+  const day = new Date();
+  const from = new Date(day.getFullYear(), day.getMonth(), day.getDate() - (range === 'today' ? 0 : range === '7d' ? 6 : 29)).getTime();
   const asOf = data ? new Date(`${data.pricesAsOf}T12:00:00`).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
 
   return (
     <div>
-      <PlanLimitsGroup />
+      <PlanLimitsGroup history={history} />
       <SettingsGroup
         title={USAGE_TITLE}
         action={(
           <div className="flex items-center gap-1">
             <SettingsSegmented label={t('prefs.usage.range')} value={range} onChange={setRange} options={usageRanges().map((r) => ({ value: r.id, label: r.label }))} />
+            {data && !empty ? (
+              <Tooltip label={t('prefs.usage.exportCsv')}>
+                <Button size="icon-sm" variant="ghost" icon={Download} aria-label={t('prefs.usage.exportCsv')} onClick={exportCsv} />
+              </Tooltip>
+            ) : null}
             <Tooltip label={t('prefs.usage.readAgain')}>
               <Button size="icon-sm" variant="ghost" icon={RefreshCw} aria-label={t('prefs.usage.readAgain')} loading={loading && !!data} onClick={() => void reload()} />
             </Tooltip>
@@ -362,6 +603,17 @@ export function UsageSection() {
           </SettingsEmptyState>
         ) : (
           <div className={cn('flex flex-col gap-3 transition-opacity', loading && 'opacity-60')}>
+            {elsewhere.answers.length ? (
+              <div className="-mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 px-[13px] text-note text-muted">
+                {elsewhere.answers.map(({ c, at }) => (
+                  <span key={c.key} className="inline-flex min-w-0 items-center gap-1.5">
+                    <span className="grid size-4 shrink-0 place-items-center text-fg-2"><ComputerIcon c={c} size={14} quiet /></span>
+                    <span className="truncate text-fg-2">{c.name}</span>
+                    <span className="shrink-0 tabular-nums">{updatedAgoText(at, now)}</span>
+                  </span>
+                ))}
+              </div>
+            ) : null}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Tile
                 label={t('prefs.usage.cost')}
@@ -380,10 +632,13 @@ export function UsageSection() {
         )}
       </SettingsGroup>
 
-      {data && !empty ? <ActivityGroup shown={data} /> : null}
+      <TrendsGroup history={history} from={from} />
+
+      {own && own.sources.length ? <ActivityGroup shown={own} /> : null}
 
       {data && !empty && !unused ? (
         <>
+          <BotsAndChats data={data} elsewhere={elsewhereLists} />
           <SettingsGroup title={USAGE_BY_MODEL_TITLE} bare>
             <UsageTable nameLabel={t('prefs.usage.col.model')} rows={data.models.map((m) => ({ ...m, key: m.model }))} />
           </SettingsGroup>
