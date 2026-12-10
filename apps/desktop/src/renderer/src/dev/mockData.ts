@@ -9,6 +9,7 @@ import {
   type Bot, type Channel, type Messenger, type ComputerStatus, type Device, type FileAttachment, type Message, type PermissionRequest,
   type Provider, type Routine, type Settings, type Skill, type Snapshot, type SystemInfo, type Thread,
   type Group, type GroupMessage, type TaskState,
+  BotShape,
 } from '@appubot/protocol';
 import type { RightTab, SettingsSection } from '../lib/store';
 import { buildMessages } from './mockMessages';
@@ -454,6 +455,7 @@ export const computerStatus: ComputerStatus = {
 };
 
 const system: SystemInfo = {
+  botShapes: [...BotShape.options],
   backupModels: true,
   globalDefaults: true,
   groupPins: true,
