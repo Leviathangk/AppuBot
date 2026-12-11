@@ -13,6 +13,7 @@ import { LayoutDashboardIcon, LayoutListIcon } from '@hugeicons/core-free-icons'
 import { ChartAreaIcon, DashboardSpeed01Icon } from '@hugeicons/core-free-icons';
 import { DragDropVerticalIcon, FlaskConicalIcon, PinOffIcon, HourglassIcon, ThumbsUpIcon } from '@hugeicons/core-free-icons';
 import { BracesIcon, FullScreenIcon, GridViewIcon, HierarchyIcon, PauseCircleIcon, TextIcon } from '@hugeicons/core-free-icons';
+import { GroupLayersIcon, LayerBringToFrontIcon, LayerSendToBackIcon, UnfoldLessIcon, UngroupLayersIcon } from '@hugeicons/core-free-icons';
 import { Cursor01Icon, FitToScreenIcon, GitForkIcon, HistoryIcon, MapsIcon, MessageEdit01Icon, Note01Icon, Redo02Icon, Route01Icon, ShapesIcon, SquareLock01Icon, SquareUnlock01Icon, TextFontIcon, Undo02Icon, UserCheck01Icon } from '@hugeicons/core-free-icons';
 import {
   AccessIcon, Target02Icon, ArrowExpand01Icon, PersonStandingIcon, HardDriveIcon, ChipIcon, MemoryStickIcon, RoboticIcon, CreditCardIcon, ContactBookIcon, LockPasswordIcon, AiBrain01Icon, Alert02Icon, Analytics01Icon, AlertCircleIcon, ArrowDown01Icon, ArrowDown02Icon, ArrowLeft01Icon, ArrowLeft02Icon,
@@ -169,6 +170,11 @@ export const Workflow = createIcon(WorkflowSquare01Icon, 'Workflow');
 // the Workflows page: a step that waits, one that waits for an OK, and a dry run
 export const Hourglass = createIcon(HourglassIcon, 'Hourglass');
 export const Waypoints = createIcon(Route01Icon, 'Waypoints');
+export const Group = createIcon(GroupLayersIcon, 'Group');
+export const Ungroup = createIcon(UngroupLayersIcon, 'Ungroup');
+export const BringToFront = createIcon(LayerBringToFrontIcon, 'BringToFront');
+export const SendToBack = createIcon(LayerSendToBackIcon, 'SendToBack');
+export const ChevronsDownUp = createIcon(UnfoldLessIcon, 'ChevronsDownUp');
 export const MessageSquareText = createIcon(MessageEdit01Icon, 'MessageSquareText');
 export const Split = createIcon(GitForkIcon, 'Split');
 export const UserCheck = createIcon(UserCheck01Icon, 'UserCheck');
