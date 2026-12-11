@@ -1343,6 +1343,7 @@ export default {
   'shared.effort.default': 'Типовий',
   'shared.workflow.noBot': 'Виберіть бота',
   'shared.workflow.sample': 'Відповідь {bot}',
+  'shared.workflow.sampleModel': 'Відповідь моделі',
   'shared.workflow.botGone': 'Цього бота видалено. Виберіть іншого',
   'shared.workflow.noTask': 'Напишіть завдання',
   'shared.workflow.noPrompt': 'Напишіть промпт',
