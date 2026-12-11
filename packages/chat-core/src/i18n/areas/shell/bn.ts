@@ -1806,5 +1806,8 @@ export default {
   'workflows.file.noFiles': 'এই কম্পিউটার ফাইল রাখতে পারে না, তাই ফাইলগুলো আসবে না।',
   'workflows.file.assetMissing': '{steps}-এর ফাইল পড়া গেল না।',
   'workflows.file.assetTooLarge': '{steps}-এর ফাইল রপ্তানির জন্য অনেক বড়।',
+  'workflows.field.role': 'ভূমিকা',
+  'workflows.msg.anyRole': 'যেকোনো ভূমিকা',
+  'workflows.msg.roleGone': 'ভূমিকা পাওয়া যায়নি',
   'workflows.asset.view': 'ফুল স্ক্রিনে দেখুন',
 } satisfies Translation<typeof en>;

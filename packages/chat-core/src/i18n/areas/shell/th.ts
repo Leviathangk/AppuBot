@@ -1768,5 +1768,8 @@ export default {
   'workflows.file.noFiles': 'คอมพิวเตอร์นี้เก็บไฟล์ไม่ได้ จึงไม่นำเข้าไฟล์',
   'workflows.file.assetMissing': 'อ่านไฟล์ใน {steps} ไม่ได้',
   'workflows.file.assetTooLarge': 'ไฟล์ใน {steps} ใหญ่เกินกว่าจะส่งออก',
+  'workflows.field.role': 'บทบาท',
+  'workflows.msg.anyRole': 'ทุกบทบาท',
+  'workflows.msg.roleGone': 'ไม่พบบทบาท',
   'workflows.asset.view': 'ดูแบบเต็มจอ',
 } satisfies Translation<typeof en>;

@@ -1806,5 +1806,8 @@ export default {
   'workflows.file.noFiles': 'Deze computer kan geen bestanden opslaan, dus de bestanden blijven buiten.',
   'workflows.file.assetMissing': 'Het bestand in {steps} kon niet worden gelezen.',
   'workflows.file.assetTooLarge': 'Het bestand in {steps} is te groot om te exporteren.',
+  'workflows.field.role': 'Rol',
+  'workflows.msg.anyRole': 'Elke rol',
+  'workflows.msg.roleGone': 'Rol niet gevonden',
   'workflows.asset.view': 'Schermvullend bekijken',
 } satisfies Translation<typeof en>;

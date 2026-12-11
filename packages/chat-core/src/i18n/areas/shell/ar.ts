@@ -1958,5 +1958,8 @@ export default {
   'workflows.file.noFiles': 'لا يمكن لهذا الكمبيوتر حفظ الملفات، لذا لن تُستورد.',
   'workflows.file.assetMissing': 'تعذّرت قراءة الملف في {steps}.',
   'workflows.file.assetTooLarge': 'الملف في {steps} أكبر من أن يُصدَّر.',
+  'workflows.field.role': 'الدور',
+  'workflows.msg.anyRole': 'أي دور',
+  'workflows.msg.roleGone': 'الدور غير موجود',
   'workflows.asset.view': 'عرض بملء الشاشة',
 } satisfies Translation<typeof en>;

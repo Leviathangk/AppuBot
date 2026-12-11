@@ -1806,5 +1806,8 @@ export default {
   'workflows.file.noFiles': 'Cet ordinateur ne peut pas stocker de fichiers : ils ne sont pas importés.',
   'workflows.file.assetMissing': 'Impossible de lire le fichier de {steps}.',
   'workflows.file.assetTooLarge': 'Le fichier de {steps} est trop volumineux pour être exporté.',
+  'workflows.field.role': 'Rôle',
+  'workflows.msg.anyRole': 'Tous les rôles',
+  'workflows.msg.roleGone': 'Rôle introuvable',
   'workflows.asset.view': 'Voir en plein écran',
 } satisfies Translation<typeof en>;
