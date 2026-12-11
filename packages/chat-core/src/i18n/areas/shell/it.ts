@@ -90,6 +90,7 @@ export default {
   'nav.account.support': 'Assistenza',
   'nav.account.chat': 'Chatta con noi',
   'nav.account.email': 'Scrivici',
+  'nav.help.report': 'Segnala un problema',
   'nav.account.logOut': 'Esci',
   'app.error.generic': 'Qualcosa è andato storto',
   'app.error.loadThread': 'Impossibile caricare il thread',
