@@ -42,6 +42,7 @@ const NO_MENTIONS: MentionItem[] = [];
 import { wantCommands } from './threadCommands';
 import { useRemoteComputer } from '../cloud/remoteFiles';
 import { QUOTE_EVENT, withQuotes, type QuoteRequest } from './QuoteSelection';
+import { pasteAsFile } from './pasteFile';
 import { glideHeight } from './heightGlide';
 import { applyDraftEdit, continueList, nestList } from './listEdit';
 import { EDIT_SEND_EVENT, type EditSendRequest } from './editSend';
@@ -507,7 +508,10 @@ export function Composer({ thread, bot, draftKey, placeholder, onSend, autoFocus
 
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     const files = Array.from(e.clipboardData.files);
-    if (files.length) { e.preventDefault(); void addFiles(files); }
+    if (files.length) { e.preventDefault(); void addFiles(files); return; }
+    // a long paste goes in as a text file, the draft keeps what you typed
+    const long = plain ? null : pasteAsFile(e.clipboardData.getData('text/plain'), t('chat.composer.pasted'));
+    if (long) { e.preventDefault(); setFiles((cur) => [...cur, long]); }
   };
   const onDrop = (e: DragEvent) => {
     e.preventDefault(); setDragging(false);
