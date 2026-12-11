@@ -612,7 +612,7 @@ export function buildHandlers(ctx: CoreCtx): Handlers {
     'workflows.restore': (p) => s.workflows.restore(p.id, p.versionId),
     'workflows.folders': () => s.workflows.folders(),
     'workflows.folder': (p) => s.workflows.folderAction(p),
-    'workflows.run': (p) => s.workflows.run(p.id, { input: p.input, dryRun: p.dryRun, from: p.from, only: p.only }),
+    'workflows.run': (p) => s.workflows.run(p.id, { input: p.input, dryRun: p.dryRun, from: p.from, only: p.only, replay: p.replay }),
     'workflows.runs': (p) => s.workflows.runs(p.id, p.limit, p.before),
     'workflows.stop': (p) => s.workflows.cancelRun(p.runId),
     'workflows.retry': (p) => s.workflows.retry(p.runId),
