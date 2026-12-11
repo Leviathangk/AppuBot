@@ -16,7 +16,7 @@ import { activeComputer } from '../../lib/gateway';
 import { useBoard, type BoardDoc } from './useBoard';
 import { BoardCanvas, type BoardHandle, type Tool } from './Board';
 import { Minimap, RunControls, ToolBar, ZoomBar, useCompact } from './Hud';
-import { tidy, type Camera } from './geometry';
+import type { Camera } from './geometry';
 import { TopBar, type TabActions, type TabInfo } from './Tabs';
 import { NO_TRAIL, afterDelete, canStep, closeOthers, closeRight, closeTab, moveTab, openTab, readLast, readTabs, replaceTab, shownTabs, step, visit, writeLast, writeTabs, type Trail } from './tabsModel';
 import { Switcher } from './Switcher';
@@ -199,7 +199,7 @@ function Page({ workflow: w, blank, list, tabs, tabActions, onPick, onCreated, o
     const s = nodeSize(n);
     h.setCamera(cameraOn({ x: n.x, y: n.y, w: s.w, h: s.h }, h.view, h.camera.zoom));
   };
-  const canTidy = useMemo(() => tidy(board.doc.nodes, board.doc.edges) !== null, [board.doc]);
+  const canTidy = board.doc.nodes.length > 1;
   const hasSchedule = board.doc.nodes.some((n) => n.kind === 'trigger' && n.trigger.type === 'schedule');
   const paused = !w.enabled && hasSchedule;
 
@@ -261,6 +261,7 @@ function Page({ workflow: w, blank, list, tabs, tabActions, onPick, onCreated, o
           onStop={() => { if (run) void stopRun(run.id); }}
           onRetry={() => { if (run) void retryRun(run.id); }}
           onAnswer={(nodeId, approve, note) => { if (run) void answerRun(run.id, approve, note, nodeId); }}
+          hud={{ shown: hud, toggle: () => setHud(!hud) }}
         />
         {hud ? (
           <>
