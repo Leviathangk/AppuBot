@@ -27,6 +27,7 @@ export * from './dashboardChartText';
 export * from './library';
 export * from './libraryFolders';
 export * from './workflows';
+export * from './workflowChat';
 export * from './viewerControl';
 export * from './transfer';
 export * from './groups';
