@@ -1179,6 +1179,7 @@ export default {
   'library.places': '場所',
   'library.section.favourites': 'お気に入り',
   'library.section.bots': 'ボット',
+  'library.workflow.untitled': '名前のないワークフロー',
   'library.searchIn': '{name} 内を検索',
   'library.favourite': '{name} をお気に入りに追加',
   'library.unfavourite': '{name} をお気に入りから外す',

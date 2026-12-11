@@ -1179,6 +1179,7 @@ export default {
   'library.places': 'ตำแหน่ง',
   'library.section.favourites': 'รายการโปรด',
   'library.section.bots': 'บอท',
+  'library.workflow.untitled': 'เวิร์กโฟลว์ไม่มีชื่อ',
   'library.searchIn': 'ค้นหาใน {name}',
   'library.favourite': 'เพิ่ม {name} ในรายการโปรด',
   'library.unfavourite': 'นำ {name} ออกจากรายการโปรด',
