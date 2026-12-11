@@ -1491,4 +1491,6 @@ export default {
   'workflows.latestResults': 'Hasil terbaru',
   'workflows.olderRuns': 'Tampilkan jalankan lama',
   'workflows.progress': 'Kemajuan jalankan',
+  "agents.custom.usageCommand": "Perintah penggunaan (opsional)",
+  "agents.custom.usageCommandHint": "Ditanyakan paling sering tiap 5 menit; jawabannya tampil di bilah samping.",
 } satisfies Translation<typeof en>;
