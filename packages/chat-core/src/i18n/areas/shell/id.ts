@@ -1382,4 +1382,9 @@ export default {
   'workflows.selection': 'Pilihan: {n}',
   'workflows.selected': '{n} dipilih',
   'workflows.openRuns': 'Jalankan terbuka: {n}',
+  'workflows.todayAt': 'Hari ini, {time}',
+  'workflows.dayAt': '{day}, {time}',
+  'workflows.latestResults': 'Hasil terbaru',
+  'workflows.olderRuns': 'Tampilkan jalankan lama',
+  'workflows.progress': 'Kemajuan jalankan',
 } satisfies Translation<typeof en>;

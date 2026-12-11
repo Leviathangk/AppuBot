@@ -1409,4 +1409,9 @@ export default {
   'workflows.selection': 'Sélection : {n}',
   'workflows.selected': '{n} sélectionnés',
   'workflows.openRuns': 'Exécutions ouvertes : {n}',
+  'workflows.todayAt': 'Aujourd’hui, {time}',
+  'workflows.dayAt': '{day}, {time}',
+  'workflows.latestResults': 'Derniers résultats',
+  'workflows.olderRuns': 'Afficher les exécutions plus anciennes',
+  'workflows.progress': 'Progression de l’exécution',
 } satisfies Translation<typeof en>;
