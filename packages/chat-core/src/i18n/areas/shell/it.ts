@@ -1200,6 +1200,7 @@ export default {
   'library.moreFor': 'Altro per {name}',
   'library.clear': 'Azzera filtri',
   'library.failed': 'File non caricati',
+  'library.tooOld': 'Aggiorna AppuBot su quel computer per vederne i file.',
   'library.retry': 'Riprova',
   'library.place.all': 'Tutti i file',
   'library.place.recent': 'Recenti',
