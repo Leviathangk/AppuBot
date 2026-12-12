@@ -1804,6 +1804,7 @@ export default {
   'workflows.selection': 'Seçim: {n}',
   'workflows.selected': '{n} seçili',
   'workflows.openRuns': 'Açık çalıştırmalar: {n}',
+  'workflows.stopAll': 'Tümünü durdur',
   'workflows.menu.step': 'Adım işlemleri',
   'workflows.menu.connection': 'Bağlantı işlemleri',
   'workflows.menu.board': 'Pano işlemleri',

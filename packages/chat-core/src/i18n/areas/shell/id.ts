@@ -1766,6 +1766,7 @@ export default {
   'workflows.selection': 'Pilihan: {n}',
   'workflows.selected': '{n} dipilih',
   'workflows.openRuns': 'Jalankan terbuka: {n}',
+  'workflows.stopAll': 'Hentikan semua',
   'workflows.menu.step': 'Tindakan langkah',
   'workflows.menu.connection': 'Tindakan sambungan',
   'workflows.menu.board': 'Tindakan papan',
