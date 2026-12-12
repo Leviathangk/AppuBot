@@ -7,6 +7,7 @@ import { ChevronDown, ChevronRight, Folder, FolderMinus, Pencil, Plus, Search, S
 import { BotAvatar, Button, Icon, Menu, Spinner, TitleTag, Tooltip, cn, contextMenu, type BotPresence, type MenuItems } from '../ui';
 import { fadeStyle, useScrollEdges } from '../ui/scrollEdges';
 import { botMenuItems, groupMenuItems, newMenuItems, type FolderMove } from './rowMenus';
+import { exportBot } from '../../features/bots/botFileActions';
 import { call, deleteBot, openBot, openBotDetails, openThread, setPinned } from '../../lib/actions';
 import { localGateway } from '../../lib/gateway';
 import { shortcut } from '../../lib/platform';
@@ -421,6 +422,7 @@ function useBotMenu({ bot, where, chat, unread, threadsOf }: {
       openWorkspace: () => (away ? void localGateway().call('system.openPath', { path: bot.workspace }).catch(() => undefined) : void call('system.openPath', { path: bot.workspace })),
       copyId: () => void navigator.clipboard.writeText(bot.id),
       remove: () => there(() => deleteBot(bot, { body: t('sidebar.deleteBot.body'), confirmLabel: t('common.delete') })),
+      ...(away ? {} : { exportFile: () => void exportBot(bot) }),
     },
   });
 }

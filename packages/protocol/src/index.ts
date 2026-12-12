@@ -41,3 +41,5 @@ export * from './openCodeModels';
 export * from './modelPick';
 export * from './model';
 export * from './approvals';
+export * from './botFile';
+export * from './marketplace';

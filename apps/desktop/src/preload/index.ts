@@ -24,6 +24,8 @@ const api: AppuBotDesktopApi = {
   remoteFile: (req) => ipcRenderer.invoke('appubot:remoteFile', req),
   chatPicture: (req) => ipcRenderer.invoke('appubot:chatPicture', req),
   pickFiles: (opts) => ipcRenderer.invoke('appubot:pickFiles', opts ?? {}),
+  saveFile: (req) => ipcRenderer.invoke('appubot:saveFile', req),
+  directory: (req: { kind: string; slug?: string }) => ipcRenderer.invoke('appubot:directory', req),
   pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
   imageToJpeg: (p) => ipcRenderer.invoke('appubot:imageToJpeg', p),
   fileThumbnail: (p) => ipcRenderer.invoke('appubot:fileThumbnail', p),
@@ -104,7 +106,7 @@ const api: AppuBotDesktopApi = {
   },
   endVoiceBar: () => ipcRenderer.send('appubot:voiceBarHangUp'),
   onNavigate: (cb) => {
-    const h = (_e: Electron.IpcRendererEvent, to: { to: 'settings' | 'bot' | 'newBot' | 'chat' | 'apps' | 'workflow'; id?: string; computer?: string; groupId?: string; step?: string }) => cb(to);
+    const h = (_e: Electron.IpcRendererEvent, to: { to: 'settings' | 'bot' | 'newBot' | 'chat' | 'apps' | 'workflow' | 'marketplace'; id?: string; computer?: string; groupId?: string; step?: string }) => cb(to);
     ipcRenderer.on('appubot:navigate', h);
     return () => ipcRenderer.off('appubot:navigate', h);
   },

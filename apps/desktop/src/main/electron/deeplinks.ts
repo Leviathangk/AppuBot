@@ -17,13 +17,17 @@
  *   iMessage, started for the cloud computer; the window hands it to that computer with `messengers.finishSignIn`;
  * - `appubot://apps/open?app=<slug>`: Open in AppuBot on an app's page at appu.bot. The slug is the app's in the apps
  *   directory (`gmail`, `microsoft_teams`); the window comes forward with Connect apps on that app alone, where nothing
- *   is connected until the person presses Add. Any other path or slug is dropped.
+ *   is connected until the person presses Add. Any other path or slug is dropped;
+ * - `appubot://marketplace/add?bot=<slug>` or `?skill=<slug>` (protocol `marketplaceLink`; `appubot://directory/add?slug=`
+ *   names a bot too): Add on a bot's or a skill's page at appu.bot. The window comes forward on the Marketplace with
+ *   that item open, where nothing is added until the person presses Add. Any other path or slug is dropped.
  *
  * The core finishes them (`cloudLinks.ts`, which keeps a link until the core is up) and the app comes forward on
  * Settings › Cloud. Only a link `parseCloudLink` reads goes on. macOS hands links to `open-url`; Windows and Linux
  * start a second instance with the link in its argv.
  */
 import { app } from 'electron';
+import { marketplaceLink } from '@appubot/protocol';
 import { handleCloudLink } from './cloudLinks';
 import { mainWindow, showMainWindow } from './window';
 
@@ -122,6 +126,13 @@ function showCloudSettings(log: (msg: string) => void): void {
 export function handle(url: string, log: (msg: string) => void): void {
   log(`deep link: ${url.split('?')[0]}`);
   if (app.isReady()) showMainWindow();
+  const item = marketplaceLink(url);
+  if (item) {
+    const open = () => sendToWindow('appubot:navigate', { to: 'marketplace', id: `${item.kind}:${item.slug}` }, log);
+    if (app.isReady()) open();
+    else void app.whenReady().then(open);
+    return;
+  }
   const slug = parseAppOpenLink(url);
   if (slug) {
     const open = () => sendToWindow('appubot:navigate', { to: 'apps', id: slug }, log);

@@ -4,7 +4,7 @@
  * open it; name and edit it; pin, read state and place; what else it has; delete last, set apart. Callers pass the
  * actions, so the same rows run on the computer on screen or on one under All (features/cloud/awayActions.ts).
  */
-import { Archive, Bot, CircleCheck, Copy, Folder, FolderMinus, FolderOpen, FolderPlus, Mail, MessageCircle, Pencil, Pin, RefreshCw, Settings, Square, Trash2, Unarchive, Users } from '../ui/icons';
+import { Archive, Bot, CircleCheck, Copy, Download, Folder, FolderMinus, FolderOpen, FolderPlus, Mail, MessageCircle, Pencil, Pin, RefreshCw, Settings, Square, Trash2, Unarchive, Users } from '../ui/icons';
 import type { MenuItem, MenuItems } from '../ui/Menu';
 import { tidy } from '../ui/contextMenuEvents';
 import { t } from '../../lib/i18n';
@@ -51,6 +51,8 @@ export interface BotMenu {
   on: {
     open: Act; rename: Act; edit: Act; pin: Act; markRead: Act; markUnread: Act;
     makeGroup: Act; openWorkspace: Act; copyId: Act; remove: Act;
+    /** saves its `.appubot` file (a bot on the computer on screen) */
+    exportFile?: Act;
   };
 }
 
@@ -71,6 +73,7 @@ export function botMenuItems(b: BotMenu): MenuItems {
     // a group starts here (the + makes bots only): this bot in it, the others picked in the editor
     ...(b.groups ? [{ label: t('sidebar.makeGroup'), icon: Users, onSelect: b.on.makeGroup }] : []),
     ...(b.workspace ? [{ label: t('sidebar.openWorkspace'), icon: FolderOpen, onSelect: b.on.openWorkspace }] : []),
+    ...(b.on.exportFile ? [{ label: t('sidebar.exportBot'), icon: Download, onSelect: b.on.exportFile }] : []),
     { label: t('ctx.copyBotId'), icon: Copy, onSelect: b.on.copyId },
     sep,
     { label: t('sidebar.deleteBot'), icon: Trash2, danger: true, onSelect: b.on.remove },

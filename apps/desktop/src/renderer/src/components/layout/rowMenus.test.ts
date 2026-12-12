@@ -46,6 +46,17 @@ describe('a bot row’s right-click', () => {
     expect(rows).toContain('Copy bot ID');
   });
 
+  it('saves the bot’s file where it can', () => {
+    const exportFile = vi.fn();
+    const b = bot({ on: { ...botOn(), exportFile } });
+    expect(labels(botMenuItems(b))).toEqual([
+      'Open', '—', 'Rename', 'Bot settings', '—', 'Pin to top', 'Mark as unread', '—',
+      'Make a group', 'Open workspace folder', 'Export', 'Copy bot ID', '—', 'Delete bot',
+    ]);
+    find(botMenuItems(b), 'Export')!.onSelect();
+    expect(exportFile).toHaveBeenCalledOnce();
+  });
+
   it('runs each row’s own action', () => {
     const b = bot();
     for (const [label, key] of [['Open', 'open'], ['Rename', 'rename'], ['Pin to top', 'pin'], ['Copy bot ID', 'copyId'], ['Delete bot', 'remove']] as const) {

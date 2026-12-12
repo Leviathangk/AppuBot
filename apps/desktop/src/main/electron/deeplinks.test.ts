@@ -44,6 +44,23 @@ describe('parseImessageLink', async () => {
   });
 });
 
+describe('directoryLinkSlug', async () => {
+  const { directoryLinkSlug } = await import('@appubot/protocol');
+  it('reads the directory\u2019s Add to AppuBot link', () => {
+    expect(directoryLinkSlug('appubot://directory/add?slug=news-brief')).toBe('news-brief');
+    expect(directoryLinkSlug('appubot://directory/add/?slug=job-scout&utm=x')).toBe('job-scout');
+    expect(directoryLinkSlug('APPUBOT://Directory/Add?slug=ab')).toBe('ab');
+  });
+  it('drops anything else: another path, scheme, host or a slug that isn\u2019t one', () => {
+    for (const bad of [
+      'appubot://directory/add', 'appubot://directory/add?slug=', 'appubot://directory/add?slug=a', 'appubot://directory/add?slug=News',
+      'appubot://directory/add?slug=../x', 'appubot://directory/add?slug=a%2Fb', `appubot://directory/add?slug=${'a'.repeat(49)}`,
+      'appubot://directory/remove?slug=news-brief', 'appubot://cloud/invite?slug=news-brief', 'https://directory/add?slug=news-brief',
+      'https://appu.bot/directory/news-brief', 'not a url',
+    ]) expect(directoryLinkSlug(bad), bad).toBeNull();
+  });
+});
+
 describe('parseAppsLink', async () => {
   const { parseAppsLink } = await import('./deeplinks');
   const state = '0123456789abcdef0123456789abcdef';
@@ -109,6 +126,24 @@ describe('handling a link', async () => {
   const { handle } = await import('./deeplinks');
   const state = '0123456789abcdef0123456789abcdef';
   beforeEach(() => { h.ready = true; h.sent.length = 0; h.cloudLinks.length = 0; h.shown = 0; });
+
+  it('opens the Marketplace on the bot or skill a site Add names', () => {
+    handle('appubot://marketplace/add?bot=news-brief', () => undefined);
+    handle('appubot://marketplace/add?skill=pdf', () => undefined);
+    handle('appubot://directory/add?slug=job-scout', () => undefined);
+    expect(h.shown).toBe(3);
+    expect(h.sent).toEqual([
+      { channel: 'appubot:navigate', payload: { to: 'marketplace', id: 'bot:news-brief' } },
+      { channel: 'appubot:navigate', payload: { to: 'marketplace', id: 'skill:pdf' } },
+      { channel: 'appubot:navigate', payload: { to: 'marketplace', id: 'bot:job-scout' } },
+    ]);
+    expect(h.cloudLinks).toEqual([]);
+  });
+
+  it('drops a Marketplace link with a slug that isn\u2019t one', () => {
+    for (const bad of ['appubot://marketplace/add?bot=../../etc', 'appubot://marketplace/add?skill=https://evil.example/x', 'appubot://marketplace/add', 'appubot://directory/add?slug=../x', 'appubot://marketplace/remove?bot=news-brief']) handle(bad, () => undefined);
+    expect(h.sent).toEqual([]);
+  });
 
   it('hands a Composio sign-in to the window, which finishes it on the cloud computer', () => {
     handle(`appubot://apps/signed-in?code=abc&state=${state}`, () => undefined);
