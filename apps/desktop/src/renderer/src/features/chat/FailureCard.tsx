@@ -15,6 +15,7 @@ import { ui, useStore } from '../../lib/store';
 import { ThreadModelPicker } from './ComposerBar';
 import { resendOf } from './resend';
 import { useT } from '../../lib/i18n';
+import { copyText } from './copyImage';
 
 export function FailureCard({ msg, botName }: { msg: Message; botName: string }) {
   const thread = useStore((s) => s.threads.find((x) => x.id === msg.threadId));
@@ -64,7 +65,7 @@ export function FixCard({ f, fixes, thread, provider, busy, onRetry }: {
       onContextMenu={contextMenu(failureMenuItems({
         retry: fixes.includes('retry'),
         detail: !!f.detail,
-        on: { retry, copy: () => void navigator.clipboard.writeText(f.detail ?? '') },
+        on: { retry, copy: () => copyText(f.detail ?? '') },
       }))}
       className="chat-generative glass-raised squircle w-full max-w-[34rem] rounded-card">
       <div className="flex flex-col gap-3 px-4 pt-3.5 pb-3.5">

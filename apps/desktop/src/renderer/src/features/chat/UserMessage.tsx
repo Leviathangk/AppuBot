@@ -17,6 +17,7 @@ import { useStore } from '../../lib/store';
 import { useMessagesTheme } from '../../lib/appearance';
 import { Bubble, type BubbleSpot } from './Bubble';
 import { ChatMarkdown } from './Markdown';
+import { copyText } from './copyImage';
 import { MessageActions } from './MessageActions';
 import { ReactionChip } from './Reactions';
 import { FileTile, ImageBox, PathChip, isPictureFile, type Picture } from './MediaParts';
@@ -149,7 +150,7 @@ export const UserMessage = memo(function UserMessage({ msg, botName, waiting, sp
         text: !!raw.trim(),
         failed: look === 'failed' && !!pending,
         on: {
-          copy: () => void navigator.clipboard.writeText(raw),
+          copy: () => copyText(raw),
           retry: () => { if (pending) retrySend(pending.localId); },
           edit: () => { if (pending) editUnsent(pending.localId); },
           discard: () => { if (pending) discardSend(pending.localId); },
