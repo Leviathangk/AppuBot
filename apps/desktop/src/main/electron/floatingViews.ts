@@ -1,22 +1,24 @@
 /**
  * What AppuBot puts on the screen outside its window, as Settings › General › On your screen says (`settings.floating›):
  * push to talk (`talkPanel.ts›), the bots at the top of the screen (`glance.ts›) and the dock (`dock.ts›), all on
- * `floating.ts›'s windows. Settings are applied at start and whenever they change. Their pages open a bot in the main
- * window (`appubot:openInApp›) and Settings asks which push-to-talk shortcut is in use (`appubot:talkStatus›).
+ * `floating.ts›'s windows, and Hey Appu's drawings while it is on (`drawLayer.ts›, `settings.heyAppu.enabled›).
+ * Settings are applied at start and whenever they change. Their pages open a bot in the main window
+ * (`appubot:openInApp›) and Settings asks which push-to-talk shortcut is in use (`appubot:talkStatus›).
  */
 import { ipcMain } from 'electron';
 import type { Settings } from '@appubot/protocol';
 import type { Core } from '../core/app';
 import type { Logger } from '../core/util';
 import { applyDock } from './dock';
+import { applyDrawLayer } from './drawLayer';
 import { registerFloatingIpc } from './floating';
 import { applyGlance } from './glance';
 import { applyTalk, registerTalkIpc, stopTalk, talkStatus } from './talkPanel';
 import { isHeadless, mainWindow, showMainWindow } from './window';
 
-function apply(f: Settings['floating'], log: Logger): void {
+function apply(f: Settings['floating'], h: Settings['heyAppu'] | undefined, log: Logger): void {
   applyTalk(f, log);
-  applyGlance(f.glance, f.glanceScreens);
+  applyGlance(f.glance, f.glanceScreens, { enabled: !!h?.enabled, seeAppu: !!h?.seeAppu });
   applyDock(f.dock, f.dockSide);
 }
 
@@ -40,13 +42,15 @@ export function startFloating(core: Core, log: Logger): () => void {
   if (isHeadless()) return () => undefined;
   let last = '';
   const check = (): void => {
-    const f = core.services.settings.get().floating;
-    const key = JSON.stringify(f);
+    const all = core.services.settings.get();
+    applyDrawLayer(all.heyAppu.enabled);
+    const f = all.floating;
+    const key = JSON.stringify([f, all.heyAppu?.enabled, all.heyAppu?.seeAppu]);
     if (key === last) return;
     last = key;
-    apply(f, log);
+    apply(f, all.heyAppu, log);
   };
   check();
   const off = core.ctx.bus.on(({ event }) => { if (event === 'settings.updated') check(); });
-  return () => { off(); stopTalk(); };
+  return () => { off(); stopTalk(); applyDrawLayer(false); };
 }
