@@ -13,6 +13,7 @@ import { createHelperTransport, type HelperTransport } from '../nativeHelper';
 import type { PlannerModel } from './contracts';
 import { createDecider } from './decider';
 import { offlineDecider } from './decider/offline';
+import { MacHeyAppuHelper } from './helper';
 import { createHeyAppu } from './index';
 import { gateOfflineRisk } from './models/fromCore';
 import type { HeyAppuSession } from './session';
@@ -130,7 +131,7 @@ describe.runIf(process.platform === 'darwin' && !!HELPER && !!FIXTURE)('Hey Appu
     fixture.write('reset');
     fixture.write('front');
     await sleep(400);
-    const session = createHeyAppu(core(), { transport, models: { resolve: async () => ({ planners, decider }) } });
+    const session = createHeyAppu(core(), { helper: new MacHeyAppuHelper(transport, { genBase: Date.now() }), platform: 'mac', models: { resolve: async () => ({ planners, decider }) } });
     const before = sent.length;
     const sendsBefore = sends.length;
     const mark = fixture.mark();
