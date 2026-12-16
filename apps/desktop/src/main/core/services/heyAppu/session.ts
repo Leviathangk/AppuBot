@@ -13,13 +13,14 @@ import {
 import { RpcError } from '../../util';
 import type {
   ActorLease, Clock, CreateLineParser, CursorPort, DrawPort, ElementStore, FocusReport, Frame, FrameStore, Gate, HelperEvent, HeyAppuHelper,
-  MatchInstant, ModelChoice, ModelResolver, PlannerModel,
+  MatchInstant, ModelChoice, ModelResolver, PlannerModel, Route, Router,
 } from './contracts';
 import { formatLine } from './grammar';
 import type { LiveHost } from './live/agent';
 import { errorText, runMessage, stepLabel } from './messages';
 import { placeDrawing, placeRect } from './place';
 import { runPlanner, type LineOutcome, type PlannerResult } from './planner';
+import { isStopUtterance } from './stopWords';
 import type { ContextBlock } from './prompt';
 import { TaskList } from './tasks';
 
@@ -47,6 +48,10 @@ export interface SessionParts {
   agree?(company: string): void;
   /** give a request to a bot (route.ts); absent: hand-offs fail plainly */
   handoff?(text: string, to: string | undefined, signal: AbortSignal): Promise<{ botId: string; threadId: string }>;
+  /** where a spoken or typed request goes: a few steps now, a bot, or an answer (route.ts); absent: always the fast lane */
+  route?: Router;
+  /** speech is heard on this computer (Settings › Voice hears with no service) */
+  voiceLocal?(): boolean;
   sleep?(ms: number, signal: AbortSignal): Promise<void>;
   /** lines that run before the planner for these words (a saved routine's replay); absent: none */
   lead?(req: { text: string; origin: HeyAppuRequestOrigin; mode: HeyAppuMode }): Lead | undefined;
@@ -58,7 +63,7 @@ export interface SessionParts {
   onRun?(e: RunRecord): void;
 }
 
-export type StartResult = { status: 'started' | 'queued' | 'busy'; runId?: string };
+export type StartResult = { status: 'started' | 'queued' | 'busy' | 'stopped'; runId?: string };
 
 type Ended = { status: HeyAppuRunStatus; message?: string };
 
@@ -133,6 +138,9 @@ const STEPS = 12;
 const ON_THIS_COMPUTER = 'This computer';
 /** the longest a confirm pill waits for the person, whatever the island does */
 const CONFIRM_CAP_MS = 60_000;
+/** the longest the router may take before a request goes to the fast lane */
+const ROUTE_MS = 800;
+const QUICK: Route = { lane: 'quick' };
 /** an outside agent's stream at rest stops after this long without a look (ms) */
 const OBSERVE_IDLE_MS = 10_000;
 
@@ -214,11 +222,12 @@ export class HeyAppuSession {
 
   get(): HeyAppuState {
     const s = this.parts.settings();
-    return { ...this.st, enabled: s.enabled, ...(this.run ? {} : { mode: this.clampMode(this.nextMode ?? s.mode) }) };
+    return { ...this.st, enabled: s.enabled, voiceLocal: this.parts.voiceLocal?.() ?? true, ...(this.run ? {} : { mode: this.clampMode(this.nextMode ?? s.mode) }) };
   }
 
-  /** The island opened or the talk key went down: open the planner's connection before the request comes. */
+  /** The island opened or the talk key went down: open the planner's connection and warm the bot before the request comes. */
   async warm(): Promise<void> {
+    this.parts.route?.warm?.();
     const choice = await this.parts.models.resolve();
     await choice.planners[0]?.warm();
   }
@@ -230,8 +239,15 @@ export class HeyAppuSession {
     else if (this.st.status === 'listening') this.set({ status: 'idle', heard: undefined });
   }
 
-  /** A request: it runs now, waits behind the one running, or is refused when the queue is full. */
+  /**
+   * A request: it runs now, waits behind the one running, or is refused when the queue is full. A stop word (the whole
+   * request) never waits: it stops the run and the queue at once.
+   */
   start(text: string, origin: HeyAppuRequestOrigin, pointer?: HeyAppuPoint, opts?: RunOptions): StartResult {
+    if (isStopUtterance(text)) {
+      if (this.run) this.stop(true);
+      return { status: 'stopped' };
+    }
     const req: Request = { text: text.slice(0, HEY_APPU_LIMITS.typedLineChars), origin, ...(pointer ? { pointer } : {}), ...(opts ? { opts } : {}), at: this.parts.clock.now(), runId: `ha${Date.now().toString(36)}${(++this.runs).toString(36)}` };
     if (this.run) {
       if (this.liveAsking() || this.queue.length >= QUEUE) return { status: 'busy' };
@@ -448,6 +464,19 @@ export class HeyAppuSession {
     });
     if (instant?.kind === 'stop') { this.tasks.stop([task.id]); return { status: 'stopped' }; }
     if (instant?.kind === 'refused') return { status: 'denied', message: runMessage('denied', instant.reason) };
+    if (!instant && !lead && parts.route && (req.origin === 'voice' || req.origin === 'typed')) {
+      const route = await this.route(run, req.text, this.focus?.app);
+      if (run.ctl.signal.aborted) return { status: 'stopped' };
+      if (route.lane === 'bot' && parts.handoff && (run.mode === 'background' || run.mode === 'drive')) {
+        const to = await parts.handoff(req.text, route.botId, run.ctl.signal);
+        this.set({ handoff: to });
+        return { status: 'handed-off' };
+      }
+      if (route.lane === 'answer' && run.mode !== 'guide') {
+        run.mode = this.clampMode('guide');
+        this.set({ mode: run.mode });
+      }
+    }
     const busy = this.hold(run);
     if (busy) return busy;
     let heard: string[] | undefined;
@@ -514,6 +543,22 @@ export class HeyAppuSession {
       },
       planners, decider: choice.decider, tasks: this.tasks, signal: run.ctl.signal, ...(heard?.length ? { feedback: heard } : {}),
     });
+  }
+
+  /** The router's lane, within `ROUTE_MS`; a slow or failed router sends the request to the fast lane. */
+  private async route(run: Run, text: string, app: HeyAppuAppRef | undefined): Promise<Route> {
+    const ctl = new AbortController();
+    const stop = (): void => ctl.abort();
+    run.ctl.signal.addEventListener('abort', stop, { once: true });
+    try {
+      return await Promise.race([
+        this.parts.route!.route(text, app, ctl.signal).catch(() => QUICK),
+        this.sleep(ROUTE_MS, ctl.signal).then(() => QUICK),
+      ]);
+    } finally {
+      ctl.abort();
+      run.ctl.signal.removeEventListener('abort', stop);
+    }
   }
 
   /** Private mode's app, the tap and the stream for a run, then its first frame. */
