@@ -134,6 +134,11 @@ final class LiveTests: XCTestCase {
         XCTAssertTrue(isBlack(pixel(frame, at: CGPoint(x: pw.midX, y: pw.midY))), "the password field is blacked out")
         XCTAssertTrue(isBlack(pixel(frame, at: CGPoint(x: pw.minX + 3, y: pw.minY + 3))))
         XCTAssertFalse(isBlack(pixel(frame, at: CGPoint(x: user.midX, y: user.midY))), "the username field is not")
+        // the frame says where: a secure rect around the field's middle, in frame pixels
+        let meta = frame["meta"] as! [String: Any], origin = meta["origin"] as! [String: Any], scale = meta["scale"] as! Double
+        let px = (Double(pw.midX) - (origin["x"] as! Double)) / scale, py = (Double(pw.midY) - (origin["y"] as! Double)) / scale
+        let secure = meta["secure"] as? [[String: Int]] ?? []
+        XCTAssertTrue(secure.contains { Double($0["x"]!) <= px && px <= Double($0["x"]! + $0["w"]!) && Double($0["y"]!) <= py && py <= Double($0["y"]! + $0["h"]!) }, "\(secure)")
         // every later frame too
         Thread.sleep(forTimeInterval: 1.5)
         for f in helper.all(from: mark) where f["kind"] as? String == "frame" {
@@ -264,6 +269,19 @@ final class LiveTests: XCTestCase {
         let replaced = try request("ha_send", ["id": "s4", "gen": 0, "mode": "background", "app": fixtureApp, "line": ["verb": "type", "text": "final"]])
         XCTAssertEqual(replaced["verified"] as? Bool, true)
         XCTAssertNotNil(fixture.wait(3, from: mark) { $0["ev"] as? String == "text" && $0["value"] as? String == "final" })
+    }
+
+    func testTheSameStartAgainLeavesTheStreamRunning() throws {
+        let first = try request("ha_stream_start", ["see_appu": false])
+        XCTAssertNil(first["already"])
+        let again = try request("ha_stream_start", ["see_appu": false])
+        XCTAssertEqual(again["already"] as? Bool, true)
+        XCTAssertEqual(again["display_id"] as? Int, first["display_id"] as? Int)
+        let mark = helper.count
+        XCTAssertNotNil(event("frame", 3, after: mark), "frames keep coming")
+        let other = try request("ha_stream_start", ["private": fixtureApp])
+        XCTAssertNil(other["already"], "a different start starts again")
+        XCTAssertNotNil(other["private"])
     }
 
     // MARK: - scrolling

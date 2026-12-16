@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HeyAppuCommand, HeyAppuLine } from '@appubot/protocol';
+import { HeyAppuFrameMetaSchema, type HeyAppuCommand, type HeyAppuLine } from '@appubot/protocol';
 import type { HelperTransport } from '../nativeHelper';
 import { HelperError } from '../nativeHelper';
 import type { HelperEvent, SendRequest } from './contracts';
@@ -81,6 +81,18 @@ describe("the helper's events", () => {
     expect(frame.meta).toMatchObject({ seq: 1, width: 1280, height: 800, displayId: 1, origin: { x: 0, y: 0 }, changedRect: { x: 10, y: 20, w: 30, h: 40 }, masked: 1, private: true, windows: 3 });
     expect([...frame.jpeg]).toEqual([0xff, 0xd8, 0xff, 0xd9]);
     expect(frame.meta.capturedAt).toBeLessThan(Date.now() - 900);
+  });
+
+  it("passes the password fields' rects on as the contract reads them", () => {
+    const h = fakeHelper();
+    const helper = new MacHeyAppuHelper(h.transport, { clock });
+    const seen: HelperEvent[] = [];
+    helper.on((e) => seen.push(e));
+    const secure = [{ x: 100, y: 200, w: 180, h: 24 }];
+    h.push(frameEvent(1, { masked: 1, secure }));
+    const meta = (seen[0] as Extract<HelperEvent, { kind: 'frame' }>).frame.meta;
+    const read = HeyAppuFrameMetaSchema.parse({ ...meta, secure });
+    expect(meta).toEqual(read);
   });
 
   it('reports what has the focus, tagged with its line, and a password field with no name', () => {
@@ -244,5 +256,24 @@ describe('Private mode', () => {
     await helper.send({ cmd: cmd({ verb: 'type', text: 'hi' }), mode: 'background', gen: 1, app: { pid: 7, name: 'Terminal' } });
     expect(h.sent()[0]!.params.private).toBeUndefined();
     expect(h.sent()[0]!.params.app).toEqual({ pid: 7 });
+  });
+});
+
+describe('running apps for Private mode', () => {
+  it('lists the apps with the windows each shows', async () => {
+    const h = fakeHelper({
+      running_apps: () => [
+        { pid: 501, name: 'Notes', bundle_id: 'com.apple.Notes', path: '/System/Applications/Notes.app' },
+        { pid: 503, name: 'Music', bundle_id: 'com.apple.Music' },
+        { name: 'no pid' },
+      ],
+      list_windows: () => [{ window_id: 1, pid: 501 }, { window_id: 2, pid: 501 }, { window_id: 3, pid: 9 }],
+    });
+    const helper = new MacHeyAppuHelper(h.transport, { clock });
+    expect(await helper.runningApps()).toEqual([
+      { pid: 501, name: 'Notes', bundleId: 'com.apple.Notes', path: '/System/Applications/Notes.app', windows: 2 },
+      { pid: 503, name: 'Music', bundleId: 'com.apple.Music', windows: 0 },
+    ]);
+    expect(h.calls.find((c) => c.cmd === 'list_windows')?.params).toEqual({ on_screen_only: true });
   });
 });

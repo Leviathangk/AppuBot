@@ -17,6 +17,7 @@ import {
 } from '@appubot/protocol';
 import type { HelperTransport } from '../nativeHelper';
 import type { Clock, FocusReport, Frame, HelperEvent, HeyAppuHelper, SendRefusal, SendRequest, SendResult } from './contracts';
+import type { RunningApp, RunningApps } from './private';
 
 type Reply = Record<string, unknown>;
 
@@ -51,7 +52,7 @@ export interface MacHelperOptions {
   ownPids?: number[];
 }
 
-export class MacHeyAppuHelper implements HeyAppuHelper {
+export class MacHeyAppuHelper implements HeyAppuHelper, RunningApps {
   private readonly clock: Clock;
   private readonly ownPids: number[];
   private readonly listeners = new Set<(event: HelperEvent) => void>();
@@ -232,6 +233,27 @@ export class MacHeyAppuHelper implements HeyAppuHelper {
     } catch { /* an older helper, or no tap */ }
   }
 
+  /** Private mode's `RunningApps`: the regular apps, each with the windows it shows on screen now. */
+  async runningApps(): Promise<RunningApp[]> {
+    const [apps, windows] = await Promise.all([
+      this.transport.request<unknown>('running_apps', {}, 3_000),
+      this.transport.request<unknown>('list_windows', { on_screen_only: true }, 3_000),
+    ]);
+    const shown = new Map<number, number>();
+    for (const w of Array.isArray(windows) ? windows : []) {
+      const pid = num(obj(w)?.pid);
+      if (pid !== undefined) shown.set(pid, (shown.get(pid) ?? 0) + 1);
+    }
+    const out: RunningApp[] = [];
+    for (const a of Array.isArray(apps) ? apps : []) {
+      const ref = appRef(a);
+      if (!ref || ref.pid <= 0) continue;
+      const path = str(obj(a)?.path);
+      out.push({ ...ref, ...(path ? { path } : {}), windows: shown.get(ref.pid) ?? 0 });
+    }
+    return out;
+  }
+
   async copyImage(jpeg: Uint8Array): Promise<void> {
     await this.transport.request('clipboard_set', { items: [{ 'public.jpeg': Buffer.from(jpeg).toString('base64') }] }, 5_000);
   }
@@ -304,6 +326,7 @@ export class MacHeyAppuHelper implements HeyAppuHelper {
       ...(changed ? { changedRect: { x: changed.x, y: changed.y, w: changed.w, h: changed.h } } : {}),
       windows: m.windows,
       ...(num(m.masked) ? { masked: m.masked } : {}),
+      ...(Array.isArray(m.secure) ? { secure: m.secure.slice(0, 64).map((r) => { const o = obj(r); return { x: o?.x, y: o?.y, w: o?.w, h: o?.h }; }) } : {}),
       ...(m.private === true ? { private: true } : {}),
     });
     if (!parsed.success) return undefined;
