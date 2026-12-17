@@ -44,7 +44,6 @@ import { ComputerPicker, useMacRowsShown } from '../cloud/ComputerPicker';
 import { settingsPageIsComputers } from '../cloud/allComputers';
 import { useCloud } from '../cloud/cloudAccount';
 import { landOn } from './landOn';
-import './settingsPage.css';
 
 /*
  * Settings is a centred overlay over the dimmed app, about 898×700 (the owner's call
