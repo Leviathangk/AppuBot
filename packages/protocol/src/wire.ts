@@ -20,6 +20,7 @@ import { BrowserEvents, BrowserMethods } from './browser';
 import { SandboxEvents } from './sandbox';
 import { SandboxAccountMethods } from './sandboxAccount';
 import { CreditsEvents, CreditsMethods } from './credits';
+import { WorkDeviceEvents, WorkDeviceMethods } from './workDevices';
 import { HeyAppuEvents, HeyAppuMethods } from './heyAppu';
 import { BackupEvents, BackupMethods } from './backup';
 import { DashboardEvents, DashboardMethods } from './dashboard';
@@ -120,6 +121,11 @@ export const DELETE_MESSAGE_FEATURE = 'delete-message';
  * `providers.renameProfile`); an app offers profiles only on the others.
  */
 export const ONE_ACCOUNT_FEATURE = 'one-account';
+/**
+ * `work-devices`: a cloud that names it keeps the devices its bots can work on (`workDevices.*`, workDevices.ts); an app
+ * asks for them, and has a place to add one, only there.
+ */
+export const WORK_DEVICES_FEATURE = 'work-devices';
 /** a batch carries at most this many frames (the server reads no more of a client's) */
 export const BATCH_ITEMS_MAX = 256;
 const Features = z.array(z.string().max(40)).max(32);
@@ -1385,6 +1391,9 @@ export const Methods = {
   ...BrainGatewayMethods,
   /* a cloud account's Usage Credits (credits.ts) */
   ...CreditsMethods,
+
+  /* the devices a cloud account's bots can work on (workDevices.ts) */
+  ...WorkDeviceMethods,
   ...BrowserMethods,
 
   /* Hey Appu, the notch's voice and screen mode: this computer's own windows only (heyAppu.ts) */
@@ -1520,6 +1529,8 @@ export const Events = {
   ...SandboxEvents,
   /* a cloud account's Usage Credits (credits.ts) */
   ...CreditsEvents,
+  /* the devices a cloud account's bots can work on (workDevices.ts) */
+  ...WorkDeviceEvents,
 } as const;
 
 export type EventName = keyof typeof Events;
