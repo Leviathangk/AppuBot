@@ -11,9 +11,10 @@ import { exportBot } from '../../features/bots/botFileActions';
 import { call, deleteBot, duplicateBot, openBot, openBotDetails, openThread, setPinned } from '../../lib/actions';
 import { localGateway, serverHas } from '../../lib/gateway';
 import { IS_WEB, shortcut } from '../../lib/platform';
+import { TAB_ROW } from '../../lib/tabRow';
 import { useOffscreenPause } from '../../lib/away';
 import { commandLabel } from '../../lib/keys';
-import { SIDEBAR_WIDTH, getState, pushToast, setState, threadFor, ui, useStore } from '../../lib/store';
+import { SIDEBAR_WIDTH, chatThreadFor, getState, pushToast, setState, threadFor, ui, useStore } from '../../lib/store';
 import { useWorkKind, useWorkMood } from '../../lib/workMood';
 import { WhatsNewCard } from '../../features/whatsNew/WhatsNew';
 import { CloudPromoCard } from '../../features/cloud/CloudPromoCard';
@@ -706,7 +707,7 @@ function StripGroup({ g, selected, where }: { g: GroupListing; selected: boolean
 /**
  * The sidebar folded: a strip of the bots' avatars beside the rail, the pinned ones first, then every other bot, then
  * the groups, each with its presence and unread dot; the one on screen sits on the rail's darker square. The button
- * at its foot (or ⌘B) opens the sidebar again. The top is the window's drag area, clear of macOS's window buttons (a browser tab has neither).
+ * at its foot (in the row of tabs where there is one, TabRow.tsx) or ⌘B opens the sidebar again. The top is the window's drag area, clear of macOS's window buttons (a browser tab has neither).
  */
 function FoldedStrip({ rows, groups, selected, wheres }: {
   rows: { pinned: BotListing[]; listed: BotListing[] };
@@ -718,7 +719,7 @@ function FoldedStrip({ rows, groups, selected, wheres }: {
   const [scroller, edges] = useScrollEdges();
   const rule = (show: boolean) => (show ? <li aria-hidden className={STRIP_RULE} /> : null);
   return (
-    <aside className="relative flex h-full shrink-0 flex-col" style={{ width: FOLDED_WIDTH }}>
+    <aside data-list="folded" className="relative flex h-full shrink-0 flex-col" style={{ width: FOLDED_WIDTH }}>
       {IS_WEB ? null : <div className="drag h-16 shrink-0" />}
       <nav ref={scroller} data-drag-scroll className={cn('min-h-0 flex-1 overflow-y-auto pb-2 [scrollbar-width:none]', IS_WEB ? 'pt-1' : 'pt-2')} style={fadeStyle(edges)} aria-label={t('sidebar.bots')}>
         <ul className="flex flex-col items-center gap-1">
@@ -729,7 +730,7 @@ function FoldedStrip({ rows, groups, selected, wheres }: {
           {groups.map((g) => <li key={`${g.key}/${g.group.id}`}><StripGroup g={g} selected={g.here && g.group.id === selected.groupId} where={wheres[g.key]} /></li>)}
         </ul>
       </nav>
-      <div className="flex shrink-0 justify-center pt-1.5 pb-2"><UnfoldButton /></div>
+      {TAB_ROW ? null : <div className="flex shrink-0 justify-center pt-1.5 pb-2"><UnfoldButton /></div>}
     </aside>
   );
 }
@@ -808,7 +809,9 @@ export function Sidebar() {
   const hydrated = useStore((s) => s.hydrated);
   const onScreenThreadId = useStore((s) => (s.selectedGroupId === null ? s.selectedThreadId : null));
   const onScreenBotId = threads.find((x) => x.id === onScreenThreadId)?.botId;
-  useEffect(() => { if (hydrated) setOpenBots((s) => threadShown(s, onScreenThreadId, onScreenBotId)); }, [hydrated, onScreenThreadId, onScreenBotId]);
+  // (where tabs show chats, a bot's own chat is its row, as when the row is clicked: only another of its threads opens it)
+  const ownChat = useStore((s) => TAB_ROW && !!onScreenBotId && chatThreadFor(s, onScreenBotId) === onScreenThreadId);
+  useEffect(() => { if (hydrated) setOpenBots((s) => threadShown(s, onScreenThreadId, ownChat ? undefined : onScreenBotId)); }, [hydrated, onScreenThreadId, onScreenBotId, ownChat]);
   /** bots with threads to list: the others get no chevron */
   const withThreads = useMemo(() => new Set(bots.filter((b) => sidebarRows(threads, b).length).map((b) => b.id)), [threads, bots]);
   const awayLists = useRosters((s) => s.lists);
@@ -911,7 +914,7 @@ export function Sidebar() {
     return <FoldedStrip rows={{ pinned, listed: filed.bots }} groups={[...pinnedGroups, ...filed.groups]} selected={{ botId: selectedBotId, groupId: selectedGroupId }} wheres={wheres} />;
   }
   return (
-    <aside className={cn('relative flex flex-col', narrow ? 'min-h-0 w-full flex-1' : 'rail-beside h-full shrink-0')} style={narrow ? undefined : { width: width + RAIL_GAP, marginInlineStart: -RAIL_GAP }}>
+    <aside data-list="open" className={cn('relative flex flex-col', narrow ? 'min-h-0 w-full flex-1' : 'rail-beside h-full shrink-0')} style={narrow ? undefined : { width: width + RAIL_GAP, marginInlineStart: -RAIL_GAP }}>
       <>
         {/* top strip: macOS's traffic lights reach in from the rail at its left; at its right three round buttons, 8px
             apart and off the edges: the computers (ComputerFilter: which computer's bots the list shows, All by default, and Add a
