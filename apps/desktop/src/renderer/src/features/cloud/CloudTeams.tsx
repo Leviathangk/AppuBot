@@ -343,7 +343,7 @@ function RolePicker({ team, id, role, email }: { team: string; id: string; role:
 }
 
 const copy = (text: string) => { void navigator.clipboard?.writeText(text).catch(() => {}); };
-const ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_104px_112px_28px] items-center gap-3 px-4 py-2.5';
+const ROW_GRID = 'team-row grid grid-cols-[minmax(0,1fr)_104px_112px_28px] items-center gap-3 px-4 py-2.5';
 
 /** The team's people: everyone sees the list; admins change roles, remove people, resend and take invites back. */
 export function PeopleGroup({ view, t: entry }: { view: CloudAccountView; t: CloudTeamView }) {
@@ -364,7 +364,7 @@ export function PeopleGroup({ view, t: entry }: { view: CloudAccountView; t: Clo
   return (
     <SettingsGroup title={TEAM_PEOPLE_TITLE} bare>
       <div className="squircle overflow-hidden rounded-card bg-surface shadow-raised">
-        <div className="flex items-center gap-2 border-b border-[color-mix(in_srgb,var(--ab-fg)_6%,transparent)] px-3 py-2.5">
+        <div className="team-find flex items-center gap-2 border-b border-[color-mix(in_srgb,var(--ab-fg)_6%,transparent)] px-3 py-2.5">
           <div role="tablist" aria-label={t('cloud.teams.people')} className="flex gap-0.5">
             <TabButton on={tab === 'all'} onClick={() => setTab('all')} label={t('cloud.teams.everyone')} count={everyone} />
             {admin && invitedCount ? <TabButton on={tab === 'invited'} onClick={() => setTab('invited')} label={t('cloud.view.invited')} count={invitedCount} /> : null}
