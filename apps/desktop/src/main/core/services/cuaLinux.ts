@@ -21,8 +21,9 @@
  */
 import type { ComputerAction } from '@appubot/protocol';
 import { errMsg, sleep, type Logger } from '../util';
-import type { ActOptions } from './computerBackend';
-import { cuaModifier, isTextField, parseDetail } from './computerHelpers';
+import type { ActOptions, SecretInto } from './computerBackend';
+import { LINUX_PASSWORD, SECRET_REFUSED, cuaModifier, isField, isTextField, parseDetail } from './computerHelpers';
+import type { FocusedElement } from './cuaLinuxFocus';
 
 /** An element of a window's latest snapshot, as the routes use it (`box` in pixels of the window's picture). */
 export interface SeenElement { token: string; role?: string; label?: string; value?: string; actions?: string[]; box?: { x: number; y: number; w: number; h: number }; web?: boolean }
@@ -63,8 +64,10 @@ export interface RouteHost {
   desktopPx(pt: Px): Px | null;
   /** where a point of a window's latest picture is on the screen, or null when the window was never looked at */
   screenPoint(key: string, px: Px): Px | null;
-  /** text in full, the rest sent again when Cua only got part of it through */
-  typeAll(text: string, at: Record<string, unknown>): Promise<Said>;
+  /** text in full, the rest sent again when Cua only got part of it through (first `again`, which rejects to stop there) */
+  typeAll(text: string, at: Record<string, unknown>, again?: () => Promise<void>): Promise<Said>;
+  /** the element of an app that has the keyboard, when it is the one at this desktop point (see LinuxFocus) */
+  focusedAt?(pid: number, at: Px, give?: boolean): Promise<FocusedElement | 'covered' | undefined>;
   /**
    * Before a real wheel turn on a window: the window's picture as it is, and a watch to start once the turn is sent,
    * which ends when the window has taken the turn in (its picture changed and then stayed the same), at the latest
@@ -107,6 +110,11 @@ export function scrollBarFor(elements: SeenElement[], px: Px, axis: 'x' | 'y'): 
 const centre = (e: SeenElement): Px => ({ x: Math.round(e.box!.x + e.box!.w / 2), y: Math.round(e.box!.y + e.box!.h / 2) });
 const boxKey = (e: SeenElement): string => (e.box ? [e.box.x, e.box.y, e.box.w, e.box.h].map(Math.round).join(',') : '');
 const CLICKED = { text: 'Clicked.' };
+/** how long a field gets to take the keyboard after the click on it, and how often that is asked (ms) */
+const FOCUS_MS = 800;
+const FOCUS_ASK_MS = 30;
+const GIVEN_MS = 250;
+const said = (s: string | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
 /** how long the window manager gets to bring a window forward, and to hand it the keyboard once it is there (ms) */
 const RAISE_MS = 250;
 const KEYBOARD_MS = 40;
@@ -206,15 +214,16 @@ export class LinuxRoutes {
   /**
    * Bring the window forward and run `send` once the window list shows it on top; false (nothing sent) when that
    * can't be shown. `keyboard`: the input is keystrokes, which follow the keyboard focus a moment after the restack.
+   * `shows`: what will do too once the window was brought forward, for input that asks the app itself where it goes.
    */
-  private async inFront(win: { pid: number; windowId: number }, keyboard: boolean, send: () => Promise<unknown>): Promise<boolean> {
+  private async inFront(win: { pid: number; windowId: number }, keyboard: boolean, send: () => Promise<unknown>, shows?: () => Promise<boolean>): Promise<boolean> {
     let front = await this.host.isFront(win.pid, win.windowId).catch(() => false);
     if (!front) {
       await this.host.call('bring_to_front', { pid: win.pid, window_id: win.windowId });
       for (const end = Date.now() + RAISE_MS; !front && Date.now() < end;) {
         await sleep(8);
         this.host.restacked();
-        front = await this.host.isFront(win.pid, win.windowId).catch(() => false);
+        front = await this.host.isFront(win.pid, win.windowId).catch(() => false) || !!(await shows?.().catch(() => false));
       }
       if (!front) {
         this.host.log.debug('the window never showed on top: leaving foreground input to Cua');
@@ -227,11 +236,11 @@ export class LinuxRoutes {
   }
 
   /** A step that needs the front: in background mode inside the caller's borrow, which puts the user back after it. */
-  private async fronted(o: ActOptions, win: { pid: number; windowId: number }, keyboard: boolean, send: () => Promise<unknown>): Promise<boolean> {
+  private async fronted(o: ActOptions, win: { pid: number; windowId: number }, keyboard: boolean, send: () => Promise<unknown>, shows?: () => Promise<boolean>): Promise<boolean> {
     // a borrow notes where the pointer is: the user's place, once a wheel turn has let go of it
     await this.held?.gone;
     if (!(await this.host.ordered().catch(() => false))) return false;
-    const go = (): Promise<boolean> => this.inFront(win, keyboard, send);
+    const go = (): Promise<boolean> => this.inFront(win, keyboard, send, shows);
     return o.borrow ? o.borrow(go) : go();
   }
 
@@ -384,6 +393,68 @@ export class LinuxRoutes {
     if (await this.onTop(o, win)) await send();
     else await this.fronted(o, win, true, send);
     return sent ? { text: 'Typed.' } : undefined;
+  }
+
+  /**
+   * A saved item's text into the field the step names. The field is given the keyboard, by a real click where the app
+   * doesn't do it, and the app says which field has it then: only when that is this one, and of the kind asked for, do
+   * keystrokes go out. The rest of a text that arrived in part goes out only after the same check.
+   */
+  async typeSecret(a: ComputerAction, o: ActOptions, into: SecretInto): Promise<{ text: string }> {
+    const win = { pid: a.pid!, windowId: a.windowId!, key: `${a.pid}:${a.windowId}` };
+    const el = (this.seen.get(win.key) ?? []).find((e) => e.token === a.element);
+    const pt = el?.box ? this.host.screenPoint(win.key, centre(el)) : null;
+    const at = pt ? this.host.desktopPx(pt) : null;
+    if (!el || !pt || !at) throw new Error(SECRET_REFUSED[into]);
+    if (!this.host.focusedAt) throw new Error(SECRET_REFUSED.unread);
+    let sent = false;
+    const send = async (): Promise<void> => {
+      if (!(await this.host.visibleAt(win.pid, win.windowId, pt).catch(() => false))) return;
+      const asked = async (ms: number, give: boolean): Promise<FocusedElement | 'covered' | undefined> => {
+        for (const end = Date.now() + ms; ;) {
+          const on = await this.host.focusedAt!(win.pid, at, give).catch((e) => { this.host.log.debug('the field with the keyboard could not be read', errMsg(e)); return undefined; });
+          if (on || Date.now() >= end) return on;
+          await sleep(FOCUS_ASK_MS);
+          give = false;
+        }
+      };
+      let on = await asked(GIVEN_MS, true);
+      if (on === 'covered') {
+        // the list closes on Escape, which it keeps to itself
+        await this.host.call('press_key', { key: 'escape', scope: 'desktop' });
+        await sleep(FOCUS_ASK_MS);
+        on = await asked(GIVEN_MS, true);
+      }
+      if (on === 'covered') throw new Error(SECRET_REFUSED.reach);
+      if (!on) {
+        await this.pointer(o, () => this.host.call('click', { ...at, button: 'left', count: 1, scope: 'desktop' }));
+        on = await asked(FOCUS_MS, false);
+      }
+      this.fields.set(win.key, { ...el, focused: true });
+      if (!on || on === 'covered') throw new Error(SECRET_REFUSED.unread);
+      const right = (f: FocusedElement): boolean => {
+        const kind = into === 'password' ? f.role === LINUX_PASSWORD : isField('linux', f.role);
+        const other = !!said(f.name) && !!said(el.label) && said(f.name) !== said(el.label);
+        return kind && f.editable && !other;
+      };
+      if (!right(on)) throw new Error(SECRET_REFUSED[into]);
+      const still = async (): Promise<void> => {
+        const now = await asked(0, false);
+        if (!now || now === 'covered' || !right(now)) throw new Error(SECRET_REFUSED.part);
+      };
+      // from here on some of it may be in the field, whatever goes wrong
+      await this.host.typeAll(a.text ?? '', { scope: 'desktop' }, still).catch(() => { throw new Error(SECRET_REFUSED.part); });
+      sent = true;
+    };
+    try {
+      // a dock may lie over the window's edge: the field itself has to show, and the app says who has the keyboard
+      if (await this.onTop(o, win)) await send();
+      else await this.fronted(o, win, true, send, () => this.host.visibleAt(win.pid, win.windowId, pt));
+    } finally {
+      this.host.restacked();
+    }
+    if (!sent) throw new Error(SECRET_REFUSED.reach);
+    return { text: 'Typed.' };
   }
 
   private async key(a: ComputerAction, o: ActOptions, win: { pid: number; windowId: number; key: string }): Promise<{ text: string } | undefined> {
