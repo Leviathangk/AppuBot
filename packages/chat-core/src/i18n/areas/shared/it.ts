@@ -816,7 +816,6 @@ export default {
   'shared.plan.custom.support': 'Una linea diretta con noi per l’assistenza',
   'shared.plan.seatsOne': '1 utente',
   'shared.plan.seatsUpTo': 'Fino a {count} utenti',
-  'shared.plan.creditsMonth': 'crediti di utilizzo al mese',
   'shared.plan.creditsFor': 'I crediti pagano i computer nel cloud e l’IA',
   'shared.plan.computersAtOnce_one': '{count} computer nel cloud alla volta',
   'shared.plan.computersAtOnce_other': '{count} computer nel cloud alla volta',

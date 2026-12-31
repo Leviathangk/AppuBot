@@ -762,7 +762,6 @@ export default {
   'shared.plan.custom.support': 'ช่องทางติดต่อเราโดยตรงเพื่อขอความช่วยเหลือ',
   'shared.plan.seatsOne': 'ผู้ใช้ 1 คน',
   'shared.plan.seatsUpTo': 'ผู้ใช้สูงสุด {count} คน',
-  'shared.plan.creditsMonth': 'เครดิตการใช้งานต่อเดือน',
   'shared.plan.creditsFor': 'เครดิตใช้จ่ายค่าคอมพิวเตอร์บนคลาวด์และ AI',
   'shared.plan.computersAtOnce_other': 'คอมพิวเตอร์บนคลาวด์พร้อมกัน {count} เครื่อง',
   'shared.plan.noMessageLimits': 'ไม่จำกัดข้อความ',

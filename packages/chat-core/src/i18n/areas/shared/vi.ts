@@ -762,7 +762,6 @@ export default {
   'shared.plan.custom.support': 'Kênh liên hệ trực tiếp với chúng tôi để được hỗ trợ',
   'shared.plan.seatsOne': '1 người dùng',
   'shared.plan.seatsUpTo': 'Tối đa {count} người dùng',
-  'shared.plan.creditsMonth': 'Tín dụng sử dụng mỗi tháng',
   'shared.plan.creditsFor': 'Tín dụng trả cho máy tính đám mây và AI',
   'shared.plan.computersAtOnce_other': '{count} máy tính đám mây cùng lúc',
   'shared.plan.noMessageLimits': 'Không giới hạn tin nhắn',

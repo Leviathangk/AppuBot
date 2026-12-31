@@ -923,7 +923,6 @@ export default {
   'shared.plan.custom.support': 'Пряма лінія підтримки',
   'shared.plan.seatsOne': '1 користувач',
   'shared.plan.seatsUpTo': 'До {count} користувачів',
-  'shared.plan.creditsMonth': 'кредитів використання на місяць',
   'shared.plan.creditsFor': 'Кредити оплачують хмарні комп’ютери та ШІ',
   'shared.plan.computersAtOnce_one': '{count} хмарний комп’ютер одночасно',
   'shared.plan.computersAtOnce_few': '{count} хмарні комп’ютери одночасно',
