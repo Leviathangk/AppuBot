@@ -296,9 +296,9 @@ describe('plans with Usage Credits', () => {
     const v = paywallView(NEW, { mode: 'buy', kind: 'personal', interval: 'monthly', members: 1 });
     expect(v.cells.map((c) => [c.name, c.stat])).toEqual([['Starter', '1×'], ['Pro', '2.5×'], ['Ultra', '5×']]);
     expect(v.cells.map((c) => c.groups.map((g) => [g.title, g.rows.map((r) => r.text)]))).toEqual([
-      [['AppuBot Cloud', ['1 user', '12 GB storage', '2 cloud computers at once', 'No message limits']], ['AI', ['Credits pay for cloud computers and AI', 'Or use your ChatGPT, Claude, Grok, Copilot or Cursor plan']]],
-      [['AppuBot Cloud', ['Up to 2 users', '20 GB storage', '3 cloud computers at once']], ['AI', ['Credits pay for cloud computers and AI', 'Or use your ChatGPT, Claude, Grok, Copilot or Cursor plan']]],
-      [['AppuBot Cloud', ['Up to 5 users', '80 GB storage', '5 cloud computers at once']], ['AI', ['Credits pay for cloud computers and AI', 'Or use your ChatGPT, Claude, Grok, Copilot or Cursor plan']]],
+      [['AppuBot Cloud', ['1 user', '12 GB storage', '2 cloud computers at once', 'No message limits']], ['AI', ['Credits pay for cloud computers and AI', 'Or use your ChatGPT, Claude or Grok plan']]],
+      [['AppuBot Cloud', ['Up to 2 users', '20 GB storage', '3 cloud computers at once']], ['AI', ['Credits pay for cloud computers and AI', 'Or use your ChatGPT, Claude or Grok plan']]],
+      [['AppuBot Cloud', ['Up to 5 users', '80 GB storage', '5 cloud computers at once']], ['AI', ['Credits pay for cloud computers and AI', 'Or use your ChatGPT, Claude or Grok plan']]],
     ]);
   });
 
@@ -335,7 +335,7 @@ describe('plans with Usage Credits', () => {
       expect(c.stat).toBeUndefined();
       expect(texts(c).join(' ')).not.toMatch(/redit|of Claude a month|vCPU/);
     }
-    expect(v.cells[0]!.groups.slice(0, 2).map((g) => g.rows.map((r) => r.text))).toEqual([['20 GB storage', '3 cloud computers at once', 'No message limits'], ['Uses your own ChatGPT, Claude, Grok, Copilot or Cursor plan']]);
+    expect(v.cells[0]!.groups.slice(0, 2).map((g) => g.rows.map((r) => r.text))).toEqual([['20 GB storage', '3 cloud computers at once', 'No message limits'], ['Uses your own ChatGPT, Claude or Grok plan']]);
   });
 
   it('Free adds its days and its credit in the cloud; without them it is the card as before', () => {
@@ -345,6 +345,23 @@ describe('plans with Usage Credits', () => {
     expect(freeCard({ freeCloud: { days: 7, credits: 1 } }).groups[1]!.rows.map((r) => r.text)).toEqual(['7 days in the cloud', '1 Usage Credit for a cloud computer']);
     expect(freeCard(CATALOG)).toEqual(FREE_CARD);
     expect(freeCard()).toEqual(FREE_CARD);
+  });
+
+  it('Free promises no phone app and no Telegram where those come with a plan', () => {
+    const mine = ['Unlimited bots on your own computer', 'Computer use in your real apps', 'Routines, teach mode and memory', 'Mac, Windows and Linux apps', 'Uses your own ChatGPT, Claude, Google AI or SuperGrok plan'];
+    expect(freeCard({ ...CATALOG, reachPlan: true }).groups.flatMap((g) => g.rows.map((r) => r.text))).toEqual(mine);
+    expect(freeCard({ ...NEW, reachPlan: true }).groups[0]!.rows.map((r) => r.text)).toEqual(mine);
+    expect(freeCard({ ...CATALOG, reachPlan: false })).toEqual(FREE_CARD);
+  });
+
+  it('and the first paid card opens with them, there alone', () => {
+    const line = 'AppuBot on your phone, on the web and in chat apps';
+    const buy = { mode: 'buy', kind: 'personal', interval: 'monthly', members: 1 } as const;
+    for (const c of [CATALOG, NEW]) {
+      expect(paywallView({ ...c, reachPlan: true }, buy).cells.map((x) => texts(x).indexOf(line))).toEqual([0, -1, -1]);
+      expect(paywallView(c, buy).cells.flatMap(texts)).not.toContain(line);
+      expect(paywallView({ ...c, reachPlan: true }, { ...buy, add: true }).cells.flatMap(texts)).not.toContain(line);
+    }
   });
 
   it('someone on a plan the catalog no longer has moves up and down from where it was', () => {

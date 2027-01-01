@@ -22,7 +22,7 @@ It runs on the Claude, ChatGPT, Cursor, Grok or Copilot plan you already have.
 <a href="https://play.google.com/store/apps/details?id=com.appubot.app"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sarthakguptadev/AppuBot/readme-assets/googleplay-dark.png"><img src="https://raw.githubusercontent.com/sarthakguptadev/AppuBot/readme-assets/googleplay-light.png" alt="Get it on Google Play" height="56"></picture></a>
 </p>
 
-<sub>Free to download · no account, no card · AppuBot Cloud from $19 a month · open source</sub>
+<sub>Free on your computer, with a free account · no card · AppuBot Cloud from $19 a month · open source</sub>
 
 <p>
 <a href="https://github.com/sarthakguptadev/AppuBot/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sarthakguptadev/AppuBot/readme-assets/version-dark.png"><img src="https://raw.githubusercontent.com/sarthakguptadev/AppuBot/readme-assets/version-light.png" alt="Latest version" height="30"></picture></a>
@@ -49,7 +49,7 @@ It runs on the Claude, ChatGPT, Cursor, Grok or Copilot plan you already have.
 - **A whole team.** Make as many bots as you like, each with its own name, look, job, memory and AI. Put several in a room and they hand work to each other.
 - **Learns by watching.** Do a task once while AppuBot watches. The bot saves it as a skill and does it the same way next time.
 - **Works on a schedule.** An inbox digest every weekday at 9, a report every Monday.
-- **Answers where you are.** The phone apps, Telegram, WhatsApp, Slack, Discord, iMessage, or a voice call.
+- **Answers where you are.** In the app or on a voice call, and with a paid plan also on your phone, the web, Telegram, WhatsApp, Slack, Discord and iMessage while it works on your own computer.
 - **Connects your accounts.** Gmail, Notion, Slack, GitHub, Google Calendar and about 1,900 more. You choose which bots get each one.
 - **Takes files, sends files.** Receipts, PDFs, spreadsheets and voice notes in; reports, invoices and charts out.
 
@@ -62,8 +62,8 @@ Things people ask for:
 
 ## Download
 
-1. **Install AppuBot** and open it.
-2. **Pick your AI.** AppuBot finds the account you're already signed in to, or you sign in from the app.
+1. **Install AppuBot**, open it and sign in. The account is free and needs no card.
+2. **Pick your AI.** On your own computer, AppuBot finds the account you're already signed in to, or you sign in from the app.
 3. **Say what you need.** Appu, your first bot, is ready.
 
 | Computer | Newest version |
@@ -80,7 +80,7 @@ AppuBot keeps itself up to date. On a Mac, the first time a bot uses your apps, 
 
 ## Your own AI plan
 
-No new subscription and no API keys. Each bot can use a different AI, and you can switch any time.
+On your own computer you need no new subscription and no API keys. Each bot can use a different AI, and you can switch any time.
 
 | AI | Runs on |
 | --- | --- |
@@ -99,7 +99,8 @@ No new subscription and no API keys. Each bot can use a different AI, and you ca
 </picture>
 
 - **It asks first.** Sending, paying, using a saved login or running a risky command waits for your OK, however long you take.
-- **Your data stays on your computer.** What leaves is what a bot sends to its AI provider, as when you use that AI yourself.
+- **What's on your computer stays there.** What leaves is what a bot on it sends to its AI provider, as when you use that AI yourself.
+- **AppuBot Cloud runs on our servers.** Your cloud bots' chats and files are stored with us, and your AI sign-ins and keys in a separate encrypted vault.
 - **No one in the middle.** Your phone reaches your computer through a relay that passes only end-to-end encrypted data it can't read.
 - **Only people you approve** can message a bot on Telegram and the other chat apps.
 - **Saved logins are locked away** in the app's vault, and a bot asks before it uses one.
@@ -109,16 +110,22 @@ Found a security problem? See [SECURITY.md](SECURITY.md).
 
 ## AppuBot Cloud
 
-The app is free on your own computer, and stays that way. AppuBot Cloud is an optional extra: a cloud computer of their own for your bots, so they keep working while yours is off. You can watch its desktop live and take over, from the desktop app or just your phone.
+The app is free on your own computer, and stays that way, with your own AI plan or key. AppuBot Cloud is an optional extra: your bots live in the cloud, so they keep working while your computer is off. When a job needs a computer, the bot starts one, and you can watch its desktop live and take over.
 
-| Plan | Price | People | Computer |
-| --- | --- | --- | --- |
-| **Free** | $0 | You | Your own |
-| **Starter** | $19 a month | 1 | 2 vCPU, 4 GB memory, 12 GB storage |
-| **Pro** | $49 a month | Up to 2 | 4 vCPU, 8 GB memory, 20 GB storage |
-| **Ultra** | $109 a month | Up to 5 | 4 vCPU, 32 GB memory, 80 GB storage |
+| Plan | Price | People | Usage Credits | Cloud storage | Cloud computers at once |
+| --- | --- | --- | --- | --- | --- |
+| **Free** | $0 | 1 | Once: 2 for AI, 1 for a cloud computer | 200 MB | 1 |
+| **Starter** | $19 a month | 1 | 200 a month | 12 GB | 2 |
+| **Pro** | $49 a month | Up to 2 | 500 a month | 20 GB | 3 |
+| **Ultra** | $109 a month | Up to 5 | 1,000 a month | 80 GB | 5 |
 
-Unlimited bots and no hour limits on every plan. Starter and Pro start with 3 days for $1, and yearly billing gives two months free. Prices in US dollars, before tax: [appu.bot/pricing](https://appu.bot/pricing).
+**Free** is the app on your own Mac, Windows or Linux computer, for good, plus one free week of AppuBot Cloud, with no card. In that week your cloud bots run on AppuBot AI, from the 2 credits. After it, without a plan, your cloud chats and files are deleted; your account and the app on your computer stay.
+
+**Usage Credits** pay for AppuBot AI and for the cloud computers your bots start. On a paid plan they come every month and don't carry over, and your cloud bots can also run on your own AI plan or key, which never takes credits.
+
+In the free week your cloud bots answer on your phone, the web and Telegram too. **A paid plan also opens your own computer** to your phone, the web and chat apps: Telegram, WhatsApp, Slack, Discord and iMessage. And it runs AppuBot on servers of your own: 1 on Starter, 2 on Pro and 5 on Ultra.
+
+No message limits on any plan, and yearly billing gives two months free. Prices in US dollars, before tax: [appu.bot/pricing](https://appu.bot/pricing).
 
 ## How it compares
 
@@ -130,7 +137,7 @@ Grok Bot, OpenAI dots and Meta Muse work on a computer in the cloud. AppuBot wor
 | **Uses the apps on your computer** | Yes, any app | No, but it can run commands there if you allow it | Partly: your files and browser | No, a cloud browser |
 | **AI model** | Your choice, per bot | Picked for you | OpenAI's GPT-6 models | Muse Spark |
 | **Agents** | As many as you like | Many, sharing one cloud computer | One | One per person |
-| **Where you talk to it** | Desktop and phone apps, Telegram, WhatsApp, Slack, Discord, iMessage | iPhone and Android apps, Slack, X | ChatGPT, Slack, Teams, calls | Muse app, muse.ai, WhatsApp |
+| **Where you talk to it** | Desktop app; with a paid plan also phone apps, web, Telegram, WhatsApp, Slack, Discord, iMessage | iPhone and Android apps, Slack, X | ChatGPT, Slack, Teams, calls | Muse app, muse.ai, WhatsApp |
 
 <sub>From the makers' own pages, as of 29 October 2026. Sources and more comparisons: <a href="https://appu.bot/compare">appu.bot/compare</a>.</sub>
 
@@ -143,13 +150,13 @@ It's also a free alternative to Cue by Manus, MausBot, OpenBot, OpenClaw, Hermes
 <details>
 <summary><b>Is AppuBot really free?</b></summary>
 <br>
-Yes, on your own computer, with no account and no card. You keep paying only for your own AI plan, like Claude or ChatGPT. AppuBot Cloud is the only paid part, and it's optional.
+Yes, on your own computer, with a free account and no card. You keep paying only for your own AI plan, like Claude or ChatGPT. AppuBot Cloud is optional: your first week is free, then it's from $19 a month. Reaching your own computer from your phone, the web and chat apps comes with that plan too.
 </details>
 
 <details>
 <summary><b>Do I need an API key?</b></summary>
 <br>
-No. Your bots use the AI account you're already signed in to.
+No. On your own computer, your bots use the AI account you're already signed in to. In AppuBot Cloud they can use AppuBot AI, with nothing to sign in to.
 </details>
 
 <details>
@@ -161,19 +168,19 @@ No. Your bots use the AI account you're already signed in to.
 2. In AppuBot, open **Settings › Connections**, press **Add channel** beside your bot, choose Telegram and paste the token.
 3. Send your Telegram bot the `/pair` code shown there, once.
 
-WhatsApp, Slack, Discord and iMessage are under **Add channel** too.
+WhatsApp, Slack, Discord and iMessage are under **Add channel** too. For bots on your own computer, chat apps come with a paid plan.
 </details>
 
 <details>
 <summary><b>Can I use it with just my phone?</b></summary>
 <br>
-Yes, with AppuBot Cloud: buy a plan on the website, sign in on the phone app, and your bots live on your cloud computer.
+Yes, with AppuBot Cloud: sign in on the phone app, and your bots live in the cloud. The first week is free; to keep them, buy a plan on the website.
 </details>
 
 <details>
 <summary><b>Can I cancel AppuBot Cloud?</b></summary>
 <br>
-Any time, on appu.bot/app/account. Your plan runs to the end of the period you paid for. Cancel during the trial and you pay only its $1. See <a href="https://appu.bot/refunds">appu.bot/refunds</a>.
+Any time, on appu.bot/app/account. Your plan runs to the end of the period you paid for. See <a href="https://appu.bot/refunds">appu.bot/refunds</a>.
 </details>
 
 <details>
@@ -291,7 +298,7 @@ The companies that build and back AppuBot.
 
 | Partner | What it does for AppuBot |
 | --- | --- |
-| [Agent 37](https://www.agent37.com/?ref=appubot) | Hosts AppuBot Cloud: every plan's cloud computer, with its live desktop and nightly backups. |
+| [Agent 37](https://www.agent37.com/?ref=appubot) | Hosts the computers AppuBot Cloud bots start, each with a live desktop. |
 | [Loops](https://loops.so/?ref=appubot) | Sponsors AppuBot: the email platform for software companies. |
 | [Rare UI](https://www.rareui.com/?ref=appubot) | Animated React components used in the app, by Swami Malode. |
 | [ServerOS](https://serveros.com/?ref=appubot) | Sponsors AppuBot with servers. Runs every server from one place: connect any Linux server, then patch, back up and monitor it. |

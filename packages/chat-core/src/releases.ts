@@ -12,9 +12,58 @@ import type { ReleaseNotes } from './whatsNew';
  */
 export const RELEASES: readonly ReleaseNotes[] = [
   {
-    version: '2026.1221.1',
-    headline: 'Every agent and every model provider, in one list',
+    version: '2027.101.1',
+    headline: 'The new AppuBot Cloud, tabs, and a new look for your bots',
     features: [
+      {
+        id: 'new-cloud',
+        icon: 'cloud',
+        title: 'The new AppuBot Cloud',
+        summary: 'Your bots work in the cloud with your computer off. Your first week is free, with no card.',
+        description: 'Your bots can live in the cloud, so they keep working while your computer is off. When a job needs a computer, the bot starts one, and you can watch its screen and take over. Sign in with a free account and your first 7 days in the cloud are free, with no card. After that, plans start at $19 a month, with Usage Credits for AppuBot AI and for cloud computers. The app on your own computer stays free. If you already have a cloud computer, it stays as it is until we move it to the new cloud.',
+      },
+      {
+        id: 'bring-your-bots',
+        icon: 'bot',
+        title: 'Bring your bots to the cloud',
+        summary: 'One press brings your bots to the cloud with their chats and files, or back to your computer.',
+        description: 'On the new cloud your bots are one list. One press brings the bots on your computer there, with their chats and files, and you can bring them back to your computer the same way.',
+      },
+      {
+        id: 'tabs',
+        icon: 'chat',
+        title: 'A row of tabs, and one list of bots',
+        summary: 'Chats, pages and workflows open as tabs along the top, with your bots listed beside every page.',
+        description: 'What you have open is a row of tabs along the top: chats, pages and workflows. Your bots stay listed beside every page, one row each, and a press opens the bot’s chat. Older chats are in Search, under Earlier chats.',
+      },
+      {
+        id: 'bots-look',
+        icon: 'bot',
+        title: 'A new look for your bots',
+        summary: 'Smoother shapes in plain colour, and in a chat the bot stands on its name, larger.',
+        description: 'Bots have smoother shapes, drawn in their plain colour, and the one with the curl is redrawn. In a chat the bot stands on its name, larger and without a circle around it. A working bot in the list moves instead of wearing a spinner.',
+      },
+      {
+        id: 'tap-the-notch',
+        icon: 'computer',
+        title: 'Tap the notch',
+        summary: 'On a MacBook with a notch, tap it with your finger to open your bots, and again to close them.',
+        description: 'On a MacBook with a notch, you can tap the notch with your finger to open your bots, and tap again to close them. Turn it on in Settings › General › On your screen. A click on the bots in the notch now works while another app is in front, too.',
+      },
+      {
+        id: 'reach',
+        icon: 'phone',
+        title: 'Your computer from your phone, the web and chat apps',
+        summary: 'Reaching your own computer from your phone, the web and chat apps comes with a paid plan.',
+        description: 'Reaching your own computer from your phone, the web, Telegram, WhatsApp, Slack, Discord and iMessage comes with a paid plan, and so does running AppuBot on servers of your own. The app on your computer stays free. The phones you paired and the chat apps you set up are kept, and work again with a plan.',
+      },
+      {
+        id: 'opencode-limit',
+        icon: 'clock',
+        title: 'OpenCode’s limit says when it resets',
+        summary: 'When OpenCode is out of free use, the chat says so and when it resets.',
+        description: 'When OpenCode is out of free use, the chat says so and when it resets, instead of working without end.',
+      },
       {
         id: 'add-anything',
         icon: 'search',

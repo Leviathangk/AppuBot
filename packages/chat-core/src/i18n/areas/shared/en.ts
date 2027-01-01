@@ -836,9 +836,9 @@ export const en = {
   'shared.paywall.badge.trial': 'Trial',
   'shared.paywall.creditBonusNote': 'How much AI each plan includes can change; we tell you before it does.',
   'shared.paywall.ownPlans': 'Or use your ChatGPT, Claude, Google AI or SuperGrok plan',
-  'shared.paywall.ownPlansCloud': 'Or use your ChatGPT, Claude, Grok, Copilot or Cursor plan',
+  'shared.paywall.ownPlansCloud': 'Or use your ChatGPT, Claude or Grok plan',
   'shared.paywall.ownPlansUse': 'Uses your own ChatGPT, Claude, Google AI or SuperGrok plan',
-  'shared.paywall.ownPlansCloudUse': 'Uses your own ChatGPT, Claude, Grok, Copilot or Cursor plan',
+  'shared.paywall.ownPlansCloudUse': 'Uses your own ChatGPT, Claude or Grok plan',
   // {amount}: US dollars, a number; keep the $ before it
   'shared.paywall.creditRow': '${amount} of Claude a month included',
   'shared.paywall.creditRowShared': '${amount} of Claude a month included, shared',
@@ -942,6 +942,9 @@ export const en = {
   'shared.plan.free.telegram': 'A Telegram line to every bot',
   'shared.plan.free.routines': 'Routines, teach mode and memory',
   'shared.plan.free.apps': 'Mac, Windows, Linux and phone apps',
+  'shared.plan.free.desktopApps': 'Mac, Windows and Linux apps',
+  // the first paid card's first row
+  'shared.plan.reach': 'AppuBot on your phone, on the web and in chat apps',
   // the Custom card (its price is a phrase)
   'shared.plan.custom.price': 'Let\'s talk',
   'shared.plan.custom.sub': 'Priced for your team',
@@ -1107,7 +1110,7 @@ export const en = {
   // The cloud card in the sidebar, the cloud step of setup and its terms (cloudPromo.ts). {machine}: "Mac", "PC" or "computer"
   'shared.promo.card.eyebrow': 'AppuBot Cloud',
   'shared.promo.card.title': 'Keep your bots working 24/7',
-  'shared.promo.card.line': 'A computer in the cloud for your bots, on even when this one sleeps.',
+  'shared.promo.card.line': 'Your bots in the cloud, at work even when this computer sleeps.',
   'shared.promo.card.cta': 'See plans',
   // {price}: the cheapest plan's monthly price, like "$19"
   'shared.promo.from': 'from {price}/mo',

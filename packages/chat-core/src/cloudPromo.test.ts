@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { CLOUD_PROMO_SNOOZE_MS, cloudOnboardingCta, cloudOnboardingNote, cloudPromoCta, cloudPromoShows, setupTrialTerms } from './cloudPromo';
+import { CLOUD_PROMO, CLOUD_PROMO_SNOOZE_MS, cloudPromo, cloudOnboardingCta, cloudOnboardingNote, cloudPromoCta, cloudPromoShows, setupTrialTerms } from './cloudPromo';
+import { EN_AREAS, LOCALES } from './i18n';
+import { TRANSLATION_AREAS } from './i18n/translations';
 
 describe('the sidebar’s cloud card', () => {
+  it('offers bots in the cloud, not a computer that is always on, and says the same as its English constant', () => {
+    expect(cloudPromo().line).toBe('Your bots in the cloud, at work even when this computer sleeps.');
+    expect(cloudPromo()).toEqual(CLOUD_PROMO);
+  });
   const on = { eligible: true, loaded: true };
   it('shows for someone without a cloud computer once the account is read', () => {
     expect(cloudPromoShows(on)).toBe(true);
@@ -18,6 +24,14 @@ describe('the sidebar’s cloud card', () => {
     expect(cloudPromoShows({ ...on, snoozedUntil, now: snoozedUntil - 1 })).toBe(false);
     expect(cloudPromoShows({ ...on, snoozedUntil, now: snoozedUntil })).toBe(true);
     expect(cloudPromoShows({ ...on, snoozedUntil: 0, now })).toBe(true);
+  });
+});
+
+describe('the ready screen', () => {
+  it.each(LOCALES.map((l) => l.code))('%s: on a plan with Usage Credits, it promises no Claude', (code) => {
+    const words = code === 'en' ? EN_AREAS.cloud : TRANSLATION_AREAS.cloud[code];
+    expect(words?.['onboarding.cloud.readyBodyCredits']).toBeTruthy();
+    expect(words?.['onboarding.cloud.readyBodyCredits']).not.toContain('Claude');
   });
 });
 
