@@ -18,7 +18,7 @@ import { drafts } from '../chat/drafts';
 import { useCloud } from '../cloud/cloudAccount';
 import { cloudClientReady, switchComputer } from '../cloud/cloudClient';
 import { keptHere, planTakesBack, plansTakeBots, realBots } from '../cloud/oneList';
-import { backRunning } from './back';
+import { backRunning, useBack } from './back';
 import { botsOf, connectAll, finishBring, notConnectable, readBring, readTakes, runBring, useBring, type AutoRun, type Bring, type BringItem } from './bring';
 import { isThere } from './bringRun';
 import { CHANNEL_NAMES } from './notes';
@@ -196,8 +196,8 @@ export async function look(): Promise<void> {
     const there = new Set(moved.filter(isThere).map((a) => a.id));
     const open = realBots(bots).filter((b) => !kept.has(b.id) && !settled.has(b.id));
     const used = open.length ? await botsInUse() : new Set<string>();
-    // a group or a workflow whose bots all went before it could
-    const loose = [...groups.map((g: Group) => g.botIds), ...workflows.map(botsOf)].some((ids) => ids.length > 0 && ids.every((id) => there.has(id)));
+    // a group or a workflow whose bots all went before it could, or a bot whose group is there without it
+    const loose = moved.some((a) => a.without?.some((id) => there.has(id))) || [...groups.map((g: Group) => g.botIds), ...workflows.map(botsOf)].some((ids) => ids.length > 0 && ids.every((id) => there.has(id)));
     again = open.some((b) => used.has(b.id));
     // what came before this launch is told with the ones still to go, never as all there is
     if (!loose && !open.some((b) => !used.has(b.id)) && !(first && was.length && again)) {
@@ -246,6 +246,8 @@ export function watchAuto(): () => void {
   const off = [
     useCloud.subscribe((s) => { planTakesBack(s.view); check(); }),
     useBring.subscribe((s) => { keep(s); check(); }),
+    // they are here again: what had come there is no longer so
+    useBack.subscribe((s, p) => { if (s.phase === 'finished' && p.phase !== 'finished') putAwayResult(); }),
     useStore.subscribe((s, p) => {
       if (s.modal !== p.modal || s.hydrated !== p.hydrated) check();
       if (s.bots !== p.bots && on && !busy && activeComputer() === 'local' && realBots(s.bots).some((b) => !settled.has(b.id) && !p.bots.some((x) => x.id === b.id))) later();
