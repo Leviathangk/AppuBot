@@ -635,7 +635,7 @@ function pruneCopies(view: ReturnType<typeof useCloud.getState>['view'], before?
     if (here && name && !useCloud.getState().busy[busyKey('leave', shared)]) pushToast({ title: t('cloud.view.lostAccess', { name: computerDisplayName({ team: name }) }), level: 'info', at: APP_SPOT, sticky: true });
     forgetTeamCloud(shared);
     // back to the cloud of their own plan, where they have one (the web build went to it itself)
-    if (here && !IS_WEB && ownPlanWorks(view) && (brainWireOn() || workingClouds(view).some((u) => !u.team))) void switchComputer('cloud');
+    if (here && !IS_WEB && ownPlanWorks(view) && (brainWireOn() || (view.brain !== true && workingClouds(view).some((u) => !u.team)))) void switchComputer('cloud');
   }
   // a server the account no longer lists while servers are on (it was removed): off the screen
   const server = serverOfSlot(made?.info.team);
@@ -804,7 +804,9 @@ export async function switchComputer(to: ComputerId, team?: string): Promise<voi
 /** The first time a cloud is on screen here: what it is, so a fresh one doesn't read as the app reset (CloudWelcome.tsx). */
 function welcomeOnce(team: string | undefined, of: { teamName?: string; name?: string } = {}): void {
   if (IS_WEB) return;
-  if (!team && !of.name && oneListOn(useCloud.getState().view)) return;
+  const view = useCloud.getState().view;
+  // (`brain`: also while the new cloud is still being asked whether it answers)
+  if (!team && !of.name && (view?.brain === true || oneListOn(view))) return;
   const key = cloudCacheKey(team);
   if (cloudWelcomedKeys().includes(key)) return;
   markCloudWelcomed(key);
@@ -1120,12 +1122,28 @@ async function openLaunchComputer(): Promise<void> {
   await switchComputer('cloud', target.team);
 }
 
+/** the connection bots are carried over (`whileCarrying`) */
+let carrying: GatewayLike | null = null;
+/**
+ * Runs a move of this computer's bots to the person's cloud over a connection of its own: the window's starts over
+ * whenever its cloud comes on screen, and closes once nobody looks at it, which would cut the move short.
+ */
+export async function whileCarrying<T>(run: () => Promise<T>): Promise<T> {
+  if (carrying || MOCK || !wireOn()) return run();
+  // the window's own too, so its list follows the bots as they arrive
+  await cloudClientReady();
+  const client = brainWireClient(brainTransport());
+  carrying = client;
+  try { return await run(); } finally { carrying = null; client.close(); }
+}
+
 /**
  * A connected client for a cloud computer (the person's own, or a team's) without putting it on screen: carrying a
  * bot over needs both computers at once. The computer wakes for it; the connection closes again after the idle
  * window like any look at the cloud.
  */
 export async function cloudClientReady(team?: string): Promise<GatewayLike> {
+  if (!team && carrying) { await connected(carrying); return carrying; }
   // another cloud computer is on screen: its client stays the window's, this one gets its own
   if (activeComputer() === 'cloud' && made && !madeFor(team)) return sideClient(team);
   const client = await ensureClient(team);

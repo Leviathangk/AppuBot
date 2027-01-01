@@ -13,11 +13,14 @@ import type { BrainStatus, CloudAccountView } from '@appubot/protocol';
 import { IS_WEB } from '../../lib/platform';
 import { useBrain } from '../brain/brainStore';
 import { useCloud } from './cloudAccount';
-import { brainOwnView } from './cloudView';
 import type { ComputerEntry } from './computers';
 
-/** The new cloud is on for this account (never guessed: the account says so, also of one its plan has stopped), in the desktop app. */
-export const oneListOn = (view: CloudAccountView | null | undefined): boolean => !IS_WEB && (brainOwnView(view) || (view?.brainHeld === true && !!planPaused(view)));
+/**
+ * The new cloud is on for this account (never guessed: the account says so, also of one its plan has stopped), in the
+ * desktop app. So too where it still has one of today's computers: its bots are the new cloud's all the same, and the
+ * computer itself is in Settings › Account. An account that is only on such a computer has no `brain`.
+ */
+export const oneListOn = (view: CloudAccountView | null | undefined): boolean => !IS_WEB && ((view?.brain === true && view.brainWire === true) || (view?.brainHeld === true && !!planPaused(view)));
 
 const BACK_KEY = 'appubot.botsHere';
 /** the account whose bots the person brought back to this computer: they are here until they are brought again, or a plan runs their cloud */
@@ -26,6 +29,27 @@ export function setBroughtBack(account: string): void {
   useBroughtBack.setState({ account });
   try { if (account) localStorage.setItem(BACK_KEY, account); else localStorage.removeItem(BACK_KEY); } catch { /* no storage: for this run */ }
 }
+
+const KEPT_KEY = 'appubot.botsKept';
+/** the bots the person brought back to this computer, by their ids here: a plan never takes them by itself again */
+const kept = (): { account?: string; ids?: string[] } => { try { return JSON.parse(localStorage.getItem(KEPT_KEY) ?? '{}') as { account?: string; ids?: string[] }; } catch { return {}; } };
+export function keepHere(account: string, ids: readonly string[]): void {
+  if (!ids.length) return;
+  const had = kept();
+  try { localStorage.setItem(KEPT_KEY, JSON.stringify({ account, ids: [...new Set([...(had.account === account ? had.ids ?? [] : []), ...ids])] })); } catch { /* no storage */ }
+}
+/** Which of this computer's bots stay for that reason. Brought back by a version that didn't say which: all of them (`null`). */
+export function keptHere(account: string): ReadonlySet<string> | null {
+  const k = kept();
+  if (k.account === account) return new Set(k.ids);
+  return useBroughtBack.getState().account === account ? null : new Set();
+}
+
+/**
+ * A plan of their own takes the bots of this computer to the account without being asked (features/bring/auto.ts). Not
+ * one that was cancelled and is running out: they are asked, as in the free week.
+ */
+export const plansTakeBots = (view: CloudAccountView | null | undefined): boolean => oneListOn(view) && ownPlanWorks(view) && view?.account?.subscription?.cancelAtPeriodEnd !== true;
 
 /**
  * Where the person's bots are: `account` on a plan (one on hold too) or once the free week began, else `here`, as once
