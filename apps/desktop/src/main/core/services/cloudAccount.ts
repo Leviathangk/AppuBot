@@ -509,7 +509,9 @@ export class CloudAccountService {
     if (json !== this.lastSent) { this.lastSent = json; this.ctx.bus.emit('cloudAccount.updated', this.view); }
     // a fresh read (or a sign-out) may say a computer isn't the person's any more: its saved chats go with it
     if ('readAt' in next || !this.view.signedIn) this.cache.prune(this.view);
-    if (next.readAt) { this.restored = false; this.saveLastView(); }
+    if (next.readAt) this.restored = false;
+    // the next launch opens on the cloud at once where its gateway is known to answer
+    if (next.readAt || (next.brainWire && !this.restored)) this.saveLastView();
     this.pushFits();
     // the brain is followed only on this Mac's own account, never on a cloud computer
     if (!this.ctx.deps.cloud) {
@@ -525,8 +527,14 @@ export class CloudAccountService {
     return this.view;
   }
 
-  /** The person's bots live in the cloud itself: their own, or a shared plan's or team's. */
-  botsInCloud(): boolean { return this.brainOwn() || (!this.ctx.deps.cloud && !!this.view.signedIn && !!this.view.teams?.some((x) => x.brain)); }
+  /**
+   * The person's bots live in the cloud itself: their own, or a shared plan's or team's. By the account as last read,
+   * also before its gateway has answered: a launch's first second asks this already.
+   */
+  botsInCloud(): boolean {
+    if (this.ctx.deps.cloud || !this.view.signedIn) return false;
+    return (this.view.brain === true && !hasComputer(this.view)) || !!this.view.teams?.some((x) => x.brain);
+  }
 
   /** The account's own cloud is its brain, reached as a gateway, with no computer of its own: its computer is the one on demand. */
   private brainOwn(): boolean {
